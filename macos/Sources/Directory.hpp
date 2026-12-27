@@ -6,9 +6,36 @@
 #include <sys/vnode.h>
 
 namespace vsfs {
+// One allowance across every page, including names staged on HOT. Charge
+// both tree nodes, the output vector and the strings' storage conservatively.
+struct DirectoryBudget {
+    size_t bytes = maxDirectoryBytes;
+    size_t entries = 65536;
+
+    void take(const string &key, const string &name, bool metadata) {
+        constexpr size_t node = 64; // tree links, alignment and allocation overhead
+        auto cost = node + 3 * sizeof(string) + key.capacity() + name.capacity() + 2;
+        if (metadata)
+            cost += node + sizeof(string) + sizeof(struct stat) + key.capacity() + 1;
+        // Components have already passed the filename length checks.
+        if (!entries || cost > bytes)
+            fail(EFBIG, "Directory exceeds the vsFS listing limit. Split it into smaller folders");
+        --entries;
+        bytes -= cost;
+    }
+};
+
 struct DirectoryView {
+    DirectoryBudget budget;
     std::map<string, string> names;
     std::map<string, struct stat> details;
+
+    explicit DirectoryView(DirectoryBudget allowance = {}) : budget(allowance) {}
+
+    void put(string key, string name) {
+        budget.take(key, name, false);
+        names.insert_or_assign(std::move(key), std::move(name));
+    }
 
     bool add(const string &raw, const struct stat *info) {
         string name;
@@ -20,6 +47,7 @@ struct DirectoryView {
         if (privateMetadata(name))
             return false;
         auto key = folded(name);
+        budget.take(key, name, info != nullptr);
         auto [pos, inserted] = names.emplace(key, name);
         require(inserted, EEXIST, "Ambiguous COLD names " + pos->second + " and " + name);
         if (info)
@@ -124,12 +152,14 @@ inline bool collect(int folder, DirectoryView &view) {
     }
 }
 
-inline DirectoryView read(const Cold &source, const string &path, bool bulk) {
-    DirectoryView view;
+inline DirectoryView read(const Cold &source, const string &path, bool bulk, DirectoryBudget budget = {}) {
+    DirectoryView view(budget);
     auto folder = source.dir(path);
     if (bulk && collect(folder.get(), view))
         return view;
-    view = {};
+    // A layout fallback restarts from zero. A budget failure throws out of
+    // collect and must never trigger a retry with cheaper metadata.
+    view = DirectoryView(budget);
     // Other filesystems may support only readdir. Do not stat thousands of
     // files over the network just to populate the offline index.
     enumerate(folder.get(), [&](const dirent &e) {

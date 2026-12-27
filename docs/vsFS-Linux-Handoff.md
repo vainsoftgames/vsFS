@@ -16,7 +16,7 @@ The Linux editor sees this project at `/mnt/vsVirtDrive`. This directory is shar
 | `peer/replica/model.go`, `store.go`, `disk_linux.go`, `private_unix.go` | Config validation, SMB origin proof, immutable local storage and snapshot commit |
 | `peer/replica/trust.go`, `http.go` | Pinned mutual TLS and two read-only requests |
 | `peer/replica/client.go`, `health.go`, `access.go` | Agreement, authenticated heartbeats, bounded failover, integrity, local approvals and recovery |
-| `peer/replica/replica_test.go`, `heartbeat_test.go`, `resilience_test.go` | Isolated test cluster, stale-node exclusion, recovery, failover and split votes |
+| `peer/replica/replica_test.go`, `heartbeat_test.go`, `heartbeat_live_test.go`, `resilience_test.go`, `approvals_test.go` | Isolated test cluster, stale-node exclusion, recovery, failover and split votes |
 | `peer/ha_darwin.go` | Mac bridge into the same client |
 | `docs/bonjour-handoff.md` | Separate opportunistic clean-cache protocol for Mac and Windows |
 
@@ -45,7 +45,18 @@ Keep the index endpoint available even when CIFS has stopped responding. Answer 
 
 The mounted Mac client checks healthy servers about every 15 seconds. A failed check removes the node from reads immediately. A previous success expires at 30 seconds, including time asleep. Each failed server has a separate recovery timer of 5, 10, 20, 40 and then 60 seconds. A valid response re-admits it. Preserve the same boundary for future long-running clients. See [HA setup and status](HA.md) for health fields, deployment examples and rollback.
 
-The Mac lab exercised a disposable Ubuntu ARM64 guest with synthetic SMB 3.1.1 data. See `docs/HA-Verification.md` in the project for the test scope. No physical Ubuntu host participated.
+The Mac lab used a disposable Ubuntu ARM64 guest with synthetic SMB 3.1.1 data. It detached CIFS, stopped both providers, remounted the disposable ext4 volume and restarted one provider. The Mac and Linux recovered the same bytes. See `docs/HA-Verification.md` in the project for the test scope. This run used no physical Ubuntu host.
+
+## Follow-up to the Linux validation report
+
+The 09:58 UTC snapshot predates the current fixes. Keep the snapshot as historical evidence. The four original regression assertions now pass against the new code in the isolated Mac-hosted Linux guest. The protocol version and on-disk schema are unchanged.
+
+- In `access.go` check the saved path, size and modification time against the complete token-bound manifest record before creating an export. This includes empty files. When an older pair disagrees with a valid survivor, check the new candidate against COLD before replacing the still-readable approved version. Preserve the previous approval set if the enrollment view changes during a slow scan.
+- `spelling.go` resolves Unicode components to their unique native spelling for selection and enrollment. Keep the canonical NFC name on the wire. Reject ambiguous components. Both the CLI and the mounted Mac recovered an accented filename stored in decomposed form on the test share.
+- `client.go` gives other replicas a chance before the total deadline expires. The fourth healthy replica test passed even when the first three stalled. `http.go` and `store.go` let an in-flight reader load its bytes before garbage collection, without waiting on a remote socket during the catalog switch.
+- For production, place keys, local stores and approval indexes on a persistent local volume. Linux rejects a writable container overlay for these locations. A bind mount backed by a supported local filesystem can be used. Fixture tests may use an overlay. A filesystem type check alone cannot prove persistence across a host rebuild.
+
+No live deployment is authorized by this update.
 
 ## Reproduce in an isolated local development copy
 

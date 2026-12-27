@@ -15,6 +15,12 @@
 
 namespace vsfs {
 namespace {
+// Export paths are already limited to 1 KiB each. Limit the number of
+// parsed hints and the combined picker, including names from the v4 root.
+constexpr size_t maxShares = 4096;
+constexpr size_t maxReportBytes = 4 * MiB;
+constexpr auto exportLimit = "The server's export list is too large. Enter an export path manually";
+
 string addressText(const string &input) {
     string ip = input;
     if (ip.starts_with('[') && ip.ends_with(']'))
@@ -125,8 +131,9 @@ Result run(vector<string> args, int seconds) {
                 continue;
             if (n <= 0)
                 break;
+            if (size_t(n) > maxReportBytes - log.size())
+                fail(EFBIG, exportLimit);
             log.append(chunk, n);
-            require(log.size() < 4 * MiB, EFBIG, "The server's export list is too large");
         }
         int status = 0;
         auto done = waitpid(pid, &status, WNOHANG);
@@ -139,6 +146,8 @@ Result run(vector<string> args, int seconds) {
                 auto n = read(reader.get(), tail, sizeof(tail));
                 if (n <= 0)
                     break;
+                if (size_t(n) > maxReportBytes - log.size())
+                    fail(EFBIG, exportLimit);
                 log.append(tail, n);
             }
             return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, log};
@@ -173,6 +182,7 @@ string Export::endpoint() const {
     return (host.find(':') == string::npos ? host : "[" + host + "]") + ":" + path;
 }
 vector<Share> exportedPaths(const string &report, const string &client) {
+    require(report.size() <= maxReportBytes, EFBIG, exportLimit);
     vector<Share> list;
     std::istringstream lines(report);
     string line;
@@ -228,7 +238,9 @@ vector<Share> exportedPaths(const string &report, const string &client) {
             if (!share.clientListed && any && exact)
                 share.clientListed = false;
         }
-        list.push_back(share);
+        if (list.size() >= maxShares)
+            fail(EFBIG, exportLimit);
+        list.push_back(std::move(share));
     }
     return list;
 }
@@ -386,7 +398,9 @@ string discoverShares(const string &address, bool reservedPort) {
             auto result = run({"/usr/bin/showmount", "-e", host}, 8);
             if (result.code == 0)
                 return exportedPaths(result.log, client);
-        } catch (const Error &) {
+        } catch (const Error &e) {
+            if (e.code == EFBIG)
+                throw;
         }
         return vector<Share>{};
     });
@@ -411,16 +425,24 @@ string discoverShares(const string &address, bool reservedPort) {
                     return;
             }
             auto path = "/" + name;
-            entries[folded(path)] = Share{path, true};
+            auto key = folded(path);
+            if (entries.size() >= maxShares && !entries.contains(key))
+                fail(EFBIG, exportLimit);
+            entries[key] = Share{path, true};
         });
     } catch (const Error &e) {
+        if (e.code == EFBIG)
+            throw;
         issue = e.what();
         denied = e.code == EACCES || e.code == EPERM;
     } catch (const std::exception &e) {
         issue = e.what();
     }
     for (auto &hint : hints.get()) {
-        auto [at, created] = entries.try_emplace(folded(hint.path), hint);
+        auto key = folded(hint.path);
+        if (entries.size() >= maxShares && !entries.contains(key))
+            fail(EFBIG, exportLimit);
+        auto [at, created] = entries.try_emplace(key, hint);
         if (!created)
             at->second.clientListed = hint.clientListed;
     }

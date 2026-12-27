@@ -181,6 +181,8 @@ enum StoreInstaller {
                 return
             }
             guard getppid() == pid else { return }
+            let gate = try DesktopSession.updateGate()
+            defer { close(gate) }
             try FileHandle.standardOutput.write(contentsOf: Data([1]))
             try FileHandle.standardOutput.close()
             for _ in 0..<600 {

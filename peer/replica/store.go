@@ -40,6 +40,7 @@ type Store struct {
 	// failed first refresh must not delete its last complete generation.
 	retired map[string]int64
 	refresh sync.Mutex
+	readers sync.RWMutex // protect chunk reads across a catalog switch
 	current atomic.Pointer[snapshot]
 	damaged sync.Map // failed reads request a verified repair on the next healthy refresh
 }
@@ -83,6 +84,9 @@ func Open(c ServerConfig) (*Store, error) {
 	if err := localPrivate(c.Store); err != nil {
 		return nil, err
 	}
+	if err := requirePersistent(c.Fixture, c.Store, filepath.Dir(c.KeyFile)); err != nil {
+		return nil, err
+	}
 	cert, err := Key(c.KeyFile, false)
 	if err != nil {
 		return nil, err
@@ -121,6 +125,9 @@ func Open(c ServerConfig) (*Store, error) {
 		return nil, err
 	}
 	if err = localPrivate(s.blobs); err != nil {
+		return nil, err
+	}
+	if err = requirePersistent(c.Fixture, s.blobs); err != nil {
 		return nil, err
 	}
 	var g generation
@@ -426,8 +433,13 @@ func (s *Store) Refresh(ctx context.Context) error {
 		g.Revisions[name] = ver
 		return nil
 	}
+	spellings := newSourceNames(root)
 	for _, x := range c.Include {
-		if err = walk(filepath.FromSlash(native(x))); err != nil {
+		rel, e := spellings.resolve(x)
+		if e != nil {
+			return fmt.Errorf("selection %q: %w", x, e)
+		}
+		if err = walk(rel); err != nil {
 			return fmt.Errorf("selection %q: %w", x, err)
 		}
 	}
@@ -465,7 +477,12 @@ func (s *Store) Refresh(ctx context.Context) error {
 	if err = saveAtomic(s.info(), data, 0600); err != nil {
 		return err
 	}
+	// Let requests that selected the previous snapshot finish loading
+	// their chunks before inventory reclaims retired files. No SMB I/O
+	// or writing to a slow network client occurs under this lock.
+	s.readers.Lock()
 	s.current.Store(next)
+	s.readers.Unlock()
 	s.retired = nil
 	s.damaged.Range(func(key, value any) bool {
 		if _, keep := next.allowed[key.(string)]; !keep {

@@ -20,11 +20,25 @@ impl Api {
     fn load()->io::Result<Self>{
         let path=std::env::current_exe()?.with_file_name("vsfs-peer.dll");
         if !path.is_absolute() || path.symlink_metadata()?.file_attributes()&0x400!=0{return Err(invalid())}
+        // Hold the verified file against replacement through LoadLibraryExW.
+        // Only the test binary can use the separate loopback fixture.
+        #[cfg(not(test))]
+        let mut pinned=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(&path)?;
+        #[cfg(not(test))]
+        {
+            let hash=baseline::sha256(&mut pinned,None)?.iter().map(|b|format!("{b:02x}")).collect::<String>();
+            if hash!=include_str!("../initiator.sha256").trim(){
+                return Err(io::Error::other("Unexpected Bonjour DLL. Install the matching Windows initiator."));
+            }
+        }
         let wide:Vec<_>=path.as_os_str().encode_wide().chain(Some(0)).collect();
         // Keep the Go runtime loaded until process exit. Never search PATH or cwd.
         unsafe {
             let module=LoadLibraryExW(wide.as_ptr(),std::ptr::null_mut(),LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
             if module.is_null(){return Err(io::Error::last_os_error())}
+            let mut loaded=vec![0u16;32768];
+            let len=GetModuleFileNameW(module,loaded.as_mut_ptr(),loaded.len() as u32) as usize;
+            if loaded[..len]!=wide[..wide.len()-1]{return Err(invalid())}
             macro_rules! symbol {
                 ($name:literal)=>{std::mem::transmute(GetProcAddress(module,concat!($name,"\0").as_ptr()).ok_or_else(invalid)?)};
             }
@@ -33,6 +47,12 @@ impl Api {
                 learn:symbol!("VsPeerLearn"),stats:symbol!("VsPeerStats")})
         }
     }
+}
+
+pub fn check_install()->io::Result<()>{
+    Api::load()?;
+    println!("Verified six peer exports from {}",std::env::current_exe()?.with_file_name("vsfs-peer.dll").display());
+    Ok(())
 }
 
 pub fn validate_paths(hot:&str,cold:&str)->io::Result<()>{

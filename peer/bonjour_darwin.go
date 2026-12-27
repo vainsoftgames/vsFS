@@ -74,6 +74,11 @@ func interfaceIndex(iface net.Interface) C.uint32_t {
 }
 
 func (p *node) register(iface net.Interface, label string, port int) error {
+	if iface.Flags&net.FlagLoopback == 0 {
+		if err := p.registerLAN(iface, label, port); err == nil {
+			return nil
+		}
+	}
 	name := C.CString(label)
 	defer C.free(unsafe.Pointer(name))
 	registration := C.publishVS(interfaceIndex(iface), name, C.uint16_t(port))

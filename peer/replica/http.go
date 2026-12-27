@@ -17,6 +17,27 @@ const prefix = "/vsfs-ha/v1/"
 const catalogPath = prefix + "index"
 const objectPath = prefix + "chunks/"
 
+// Select the catalog and load the allowed object in the same read section.
+// Catalog heartbeats never wait for disk I/O.
+func (s *Store) readObject(hash string) ([]byte, int) {
+	s.readers.RLock()
+	defer s.readers.RUnlock()
+	v := s.current.Load()
+	if v == nil || v.state.Updated == 0 {
+		return nil, http.StatusServiceUnavailable
+	}
+	n, ok := v.allowed[hash]
+	if !ok || n <= 0 {
+		return nil, http.StatusNotFound
+	}
+	b, err := s.blob(hash, n)
+	if err != nil {
+		s.damaged.Store(hash, true)
+		return nil, http.StatusServiceUnavailable
+	}
+	return b, http.StatusOK
+}
+
 // The TLS listener can access one complete local generation. Requests never
 // carry filenames, select new material or invoke any SMB operation.
 func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,14 +65,13 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash, ok := strings.CutPrefix(r.URL.Path, objectPath)
-	if !ok || !isHash(hash) || v.allowed[hash] == 0 {
+	if !ok || !isHash(hash) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := s.blob(hash, v.allowed[hash])
-	if err != nil {
-		s.damaged.Store(hash, true)
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	b, status := s.readObject(hash)
+	if status != http.StatusOK {
+		http.Error(w, "unavailable", status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -68,7 +88,7 @@ func (s *Store) Serve(ctx context.Context, ln net.Listener) error {
 	if !ok || Address(addr.String(), s.config.Fixture) != nil || (!s.config.Fixture && addr.String() != s.config.Listen) {
 		return errors.New("unexpected replica listener")
 	}
-	slots := make(chan struct{}, 12)
+	slots := make(chan struct{}, maxReplicaRequests)
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case slots <- struct{}{}:
@@ -77,10 +97,35 @@ func (s *Store) Serve(ctx context.Context, ln net.Listener) error {
 		default:
 			http.Error(w, "busy", http.StatusServiceUnavailable)
 		}
-	}), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
-	cancel := context.AfterFunc(ctx, func() { _ = server.Close() })
-	defer cancel()
-	err = server.Serve(tls.NewListener(ln, cfg))
+	}),
+		// net/http also uses the shortest of the header/read/write
+		// timeouts for both directions of the TLS handshake.
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       heartbeat + 10*time.Second,
+		MaxHeaderBytes:    8192,
+		ErrorLog:          log.New(io.Discard, "", 0),
+	}
+
+	// Serve returns as soon as shutdown closes the listener. Join the
+	// drain before the caller releases the replica's exclusive store lock.
+	drained := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(drained)
+		grace, cancel := context.WithTimeout(context.Background(), server.WriteTimeout)
+		defer cancel()
+		if server.Shutdown(grace) != nil {
+			_ = server.Close()
+		}
+	})
+	err = server.Serve(tls.NewListener(newAdmissionListener(ln), cfg))
+	if !stop() {
+		<-drained
+	} else {
+		// A listener error also needs to close any established sessions.
+		_ = server.Close()
+	}
 	if ctx.Err() != nil && errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

@@ -33,6 +33,7 @@ using std::vector;
 using Bytes = vector<uint8_t>;
 using Clock = std::chrono::steady_clock;
 constexpr int64_t MiB = 1LL << 20;
+constexpr size_t maxDirectoryBytes = 32 * MiB;
 constexpr int64_t blockBytes = 4 * MiB;
 constexpr int64_t sliceBytes = MiB / 2;
 constexpr int64_t maxFile = INT64_MAX / 2;
@@ -384,7 +385,7 @@ class Library {
   public:
     Library(Config config, const string &identity);
     Attr info(const string &path);
-    vector<string> list(const string &path);
+    vector<string> list(const string &path, size_t byteLimit = maxDirectoryBytes);
     std::pair<Attr, Bytes> read(const string &path, int64_t off, size_t count);
     Attr create(const string &path, bool dir, bool exclusive, const Changes &changes);
     Attr change(const string &path, const Changes &changes);

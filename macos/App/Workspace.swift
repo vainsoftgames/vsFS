@@ -39,6 +39,7 @@ struct VSFSApp: App {
     }
 }
 struct VolumeWindow: View {
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject var manager: VolumeManager
     var body: some View {
         HStack(spacing: 0) {
@@ -69,6 +70,10 @@ struct VolumeWindow: View {
             }.frame(width: 194).background(.thinMaterial)
             Divider()
             Dashboard(drive: manager.current, manager: manager).id(manager.selected)
+        }
+        .onAppear {
+            let open = openWindow
+            manager.reopenWindow = { open(id: "drive") }
         }
         .disabled(manager.installing)
         .sheet(item: $manager.pane) { first in

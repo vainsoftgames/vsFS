@@ -210,26 +210,17 @@ impl Client{
         x.op(22)?;x.op(26)?;
         Ok(())
     }
-    pub fn list(&mut self,path:&Path)->R<Vec<(String,Meta)>>{
+    pub fn list(&mut self,path:&Path,budget:&mut super::DirectoryBudget)->R<Vec<(String,Meta)>>{
         let (fh,_)=self.lookup(path)?;
-        let (mut cookie,mut verf)=(0u64,0u64);
-        let mut items=vec![];
-        for _ in 0..65536{
+        // Only a missing lookup may be an overlay-only directory. A failure
+        // after lookup must invalidate the entire enumeration.
+        pages(budget, |cookie,verf| {
             let mut b=self.put(&fh);word(&mut b,&[26]);b.extend(cookie.to_be_bytes());b.extend(verf.to_be_bytes());
             let size=self.chunk.min(65536) as u32;
             word(&mut b,&[size/2,size,2,MASK,1<<21]);
             let mut x=self.request(2,&b)?;x.op(22)?;x.op(26)?;
-            verf=x.big()?;let previous=cookie;
-            while x.u()?==1 {
-                cookie=x.big()?;let name=String::from_utf8(x.bytes()?).map_err(|_|bad())?;
-                let m=x.meta()?;
-                if super::valid(&name)&&matches!(m.kind,1|2){items.push((name,m))}
-                check(items.len()<=1_000_000)?;
-            }
-            if x.u()?==1{return Ok(items)}
-            check(cookie!=previous)?;
-        }
-        Err(bad())
+            Ok(x)
+        })
     }
     pub fn copy(&mut self,path:&Path,expected:&Meta,file:&mut std::fs::File)->R<()>{
         let (fh,m)=self.lookup(path)?;check(&m==expected)?;
@@ -245,6 +236,104 @@ impl Client{
             check(eof==0 || offset==m.len)?;
         }
         check(self.lookup(path)?==(fh,m))
+    }
+}
+
+fn pages(budget:&mut super::DirectoryBudget, mut fetch:impl FnMut(u64,u64)->R<X>)
+    ->R<Vec<(String,Meta)>> {
+    let (mut cookie,mut verf)=(0,0);
+    let mut items=Vec::new();
+    loop {
+        let mut x=fetch(cookie,verf).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound=>io::Error::other("NFS directory disappeared during READDIR"),
+            _=>e,
+        })?;
+        budget.charge(x.0.len(),0)?;
+        verf=x.big()?;
+        let previous=cookie;
+        loop {
+            match x.u()? { 0=>break, 1=>(), _=>return Err(bad()) }
+            cookie=x.big()?;
+            let len=x.u()? as usize;
+            // Charge even filtered names before copying any variable-length field.
+            budget.entry(len)?;
+            let name=std::str::from_utf8(&x.take(len.next_multiple_of(4))?[..len]).map_err(|_|bad())?;
+            let name=super::valid(name).then(||name.to_owned());
+            let m=x.meta()?;
+            if let Some(name)=name.filter(|_|matches!(m.kind,1|2)){items.push((name,m))}
+        }
+        match x.u()? {
+            1=>return Ok(items),
+            0=>check(cookie!=previous)?,
+            _=>return Err(bad()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod directory_tests {
+    use super::*;
+    use crate::{DirectoryBudget,Limits};
+    use std::sync::{Arc,Mutex};
+
+    fn budget(bytes:usize,entries:usize)->DirectoryBudget {
+        DirectoryBudget::new(Arc::new(Mutex::new(Limits{bytes,entries})))
+    }
+
+    // Real XDR READDIR payload, one regular file per page.
+    fn page(name:&str,cookie:u32,last:bool)->X {
+        let mut b=Vec::new();
+        word(&mut b,&[0,123,1,0,cookie]);
+        opaque(&mut b,name.as_bytes());
+        word(&mut b,&[2,MASK,1<<21]);
+        let mut attrs=Vec::new();
+        word(&mut attrs,&[1,0,7,0,100,0,cookie,0,42,0]);
+        opaque(&mut b,&attrs);
+        word(&mut b,&[0,last as u32]);
+        X(b,0)
+    }
+
+    fn two(budget:&mut DirectoryBudget,first:&str)->R<Vec<(String,Meta)>> {
+        pages(budget,|cookie,verf| match (cookie,verf) {
+            (0,0)=>Ok(page(first,17,false)),
+            (17,123)=>Ok(page("café",21,true)),
+            _=>panic!("unexpected continuation"),
+        })
+    }
+
+    #[test]
+    fn cumulative_pages() {
+        let mut exact=budget(4096,2);
+        let list=two(&mut exact,"a").unwrap();
+        assert_eq!(list[0].0,"a");
+        assert_eq!(list[1].0,"café");
+        assert_eq!(list[1].1.id,21);
+        let bytes=exact.used.bytes;
+        assert_eq!(bytes,page("a",17,false).0.len()+page("café",21,true).0.len()+1024+12*6);
+        assert_eq!(two(&mut budget(bytes,2),"a").unwrap().len(),2);
+        for mut small in [budget(bytes-1,2),budget(bytes,1),budget(1,2)] {
+            let err=two(&mut small,"a").err().unwrap();
+            assert_eq!(err.kind(),io::ErrorKind::OutOfMemory);
+            assert!(err.to_string().contains("budget"));
+        }
+    }
+
+    #[test]
+    fn filtered_and_overlay_entries_still_count() {
+        assert_eq!(two(&mut budget(4096,2),"NUL").unwrap().len(),1);
+        assert_eq!(two(&mut budget(4096,1),"NUL").err().unwrap().kind(),io::ErrorKind::OutOfMemory);
+        let mut merged=budget(4096,2);
+        merged.entry(3).unwrap();
+        assert_eq!(two(&mut merged,"a").err().unwrap().kind(),io::ErrorKind::OutOfMemory);
+    }
+
+    #[test]
+    fn no_partial_or_missing_on_failed_continuation() {
+        let result=pages(&mut budget(4096,2),|cookie,_| {
+            if cookie==0 {Ok(page("first",1,false))} else {Err(io::ErrorKind::NotFound.into())}
+        });
+        assert_ne!(result.err().unwrap().kind(),io::ErrorKind::NotFound);
+        assert!(pages(&mut budget(4096,2),|_,_|Ok(page("first",0,false))).is_err());
     }
 }
 

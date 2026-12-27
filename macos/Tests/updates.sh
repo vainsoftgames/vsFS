@@ -27,3 +27,4 @@ xcrun swiftc -D VSFS_UPDATE_TESTS -swift-version 5 -Onone -whole-module-optimiza
     -module-cache-path "$work/modules" "${files[@]}" Tests/UpdateTests.swift ./*.o \
     -lc++ -lsqlite3 -framework CoreFoundation -framework NetFS -o verify
 ./verify "$work"
+python3 -B Tests/session.py ./verify

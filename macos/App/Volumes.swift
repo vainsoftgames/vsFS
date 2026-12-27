@@ -37,6 +37,7 @@ extension DriveModel: Identifiable {}
         volumes = result
         selected = result[0].id
     }
+    var reopenWindow: (() -> Void)?
     func start() {
         guard !started else { return }
         started = true

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,43 @@ import (
 const sockets = 4
 const maxSilent = 30 * time.Second
 const requestBytes = 32 + 8 + 4 // opaque SMB version, offset, byte count
+
+// Only half the inbound budget can be waiting for mutual TLS. One source
+// may have two negotiations in flight, never the entire handshake budget.
+// The fixed table retains no history of past addresses. A source address is
+// only for accounting; the configured key still authenticates every stream.
+type handshakeBudget struct {
+	mu     sync.Mutex
+	active [sockets]netip.Addr
+}
+
+func (b *handshakeBudget) acquire(ip netip.Addr) int {
+	ip = ip.Unmap()
+	if !ip.Is4() {
+		return -1
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	free, count := -1, 0
+	for i, addr := range b.active {
+		if !addr.IsValid() {
+			free = i
+		} else if addr == ip {
+			count++
+		}
+	}
+	if free < 0 || count >= 2 {
+		return -1
+	}
+	b.active[free] = ip
+	return free
+}
+
+func (b *handshakeBudget) release(slot int) {
+	b.mu.Lock()
+	b.active[slot] = netip.Addr{}
+	b.mu.Unlock()
+}
 
 type node struct {
 	ctx                                         context.Context
@@ -27,11 +65,16 @@ type node struct {
 	ln                                          net.Listener
 	addr                                        *net.IPNet
 	slots                                       chan struct{}
+	handshakes                                  handshakeBudget
 	ready                                       chan *tls.Conn
+	recheck, rediscover                         chan struct{}
 	seen                                        sync.Map // last authenticated reply per socket, wall time includes sleep
 	connected, serving, acceptedReverse         atomic.Int64
 	received, served, misses, skipped, failures atomic.Uint64
 	wg                                          sync.WaitGroup
+	// The default dialer binds every stream to the selected interface.
+	// A test transport can instead model a silent stream before TLS.
+	openTCP func(context.Context, *net.TCPAddr, string) (net.Conn, error)
 }
 
 func newNode(self identity, other, objects, cold string) (*node, error) {
@@ -55,7 +98,8 @@ func newNode(self identity, other, objects, cold string) (*node, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &node{ctx: ctx, cancel: cancel, server: s, client: c, local: self.id, remote: other,
 		cat:   catalog{clean: clean, cold: source, table: make(map[key]record)},
-		slots: make(chan struct{}, sockets*2), ready: make(chan *tls.Conn, sockets)}, nil
+		slots: make(chan struct{}, sockets*2), ready: make(chan *tls.Conn, sockets),
+		recheck: make(chan struct{}, 1), rediscover: make(chan struct{}, 1)}, nil
 }
 
 func (p *node) listen(addr *net.IPNet) error {
@@ -71,22 +115,35 @@ func (p *node) listen(addr *net.IPNet) error {
 			if err != nil {
 				return
 			}
-			if !p.addr.Contains(c.RemoteAddr().(*net.TCPAddr).IP) {
-				c.Close()
-				continue
-			}
-			select {
-			case p.slots <- struct{}{}:
-				p.wg.Go(func() {
-					defer func() { <-p.slots }()
-					p.serve(c)
-				})
-			default:
-				c.Close()
-			}
+			p.accept(c)
 		}
 	})
 	return nil
+}
+
+// Take both reservations before starting any per-connection goroutine.
+// Never block the accept loop waiting for a TLS handshake or a free slot.
+func (p *node) accept(raw net.Conn) {
+	remote, ok := raw.RemoteAddr().(*net.TCPAddr)
+	if !ok || !p.addr.Contains(remote.IP) || p.ctx.Err() != nil {
+		raw.Close()
+		return
+	}
+	slot := p.handshakes.acquire(remote.AddrPort().Addr())
+	if slot < 0 {
+		raw.Close()
+		return
+	}
+	select {
+	case p.slots <- struct{}{}:
+		p.wg.Go(func() {
+			defer func() { <-p.slots }()
+			p.serve(raw, slot)
+		})
+	default:
+		p.handshakes.release(slot)
+		raw.Close()
+	}
 }
 
 func (p *node) stop() {
@@ -112,10 +169,14 @@ func (p *node) stop() {
 	}()
 }
 
-func (p *node) serve(raw net.Conn) {
+func (p *node) serve(raw net.Conn, slot int) {
 	c := tls.Server(raw, p.server)
 	c.SetDeadline(time.Now().Add(2 * time.Second))
-	if c.HandshakeContext(p.ctx) != nil {
+	err := c.HandshakeContext(p.ctx)
+	// A pinned provider or reverse stream may live indefinitely. It no
+	// longer counts against the short-lived per-source allowance.
+	p.handshakes.release(slot)
+	if err != nil {
 		raw.Close()
 		return
 	}
@@ -177,14 +238,22 @@ func (p *node) provide(c *tls.Conn) {
 	}
 }
 
+func (p *node) dialLocal(ctx context.Context, address *net.TCPAddr, _ string) (net.Conn, error) {
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: p.addr.IP}}
+	return d.DialContext(ctx, "tcp4", address.String())
+}
+
 func (p *node) dial(address *net.TCPAddr, role string) (*tls.Conn, error) {
 	if !p.addr.Contains(address.IP) || address.Port < 1024 || address.Port > 65535 || address.IP.To4() == nil {
 		return nil, errors.New("not a local endpoint")
 	}
 	ctx, cancel := context.WithTimeout(p.ctx, time.Second)
 	defer cancel()
-	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: p.addr.IP}}
-	raw, err := d.DialContext(ctx, "tcp4", address.String())
+	open := p.openTCP
+	if open == nil {
+		open = p.dialLocal
+	}
+	raw, err := open(ctx, address, role)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +296,11 @@ func (p *node) addClient(c *tls.Conn) error {
 			return errors.New("connection limit")
 		}
 		if p.connected.CompareAndSwap(n, n+1) {
+			if n == 0 {
+				// Only a pinned handshake followed by a real ping can
+				// reopen source sampling after a complete loss.
+				p.policy.reconnected()
+			}
 			break
 		}
 	}
@@ -248,9 +322,10 @@ func (p *node) offer(address *net.TCPAddr) error {
 	return nil
 }
 
-func ping(c *tls.Conn) bool {
+func ping(c *tls.Conn) bool { return pingWithin(c, time.Second) }
+func pingWithin(c *tls.Conn, timeout time.Duration) bool {
 	var probe [requestBytes]byte
-	c.SetDeadline(time.Now().Add(time.Second))
+	c.SetDeadline(time.Now().Add(timeout))
 	if _, err := c.Write(probe[:]); err != nil {
 		return false
 	}
@@ -287,7 +362,14 @@ func (p *node) giveBack(c *tls.Conn, good bool) {
 	}
 	p.seen.Delete(c)
 	c.NetConn().Close()
-	p.connected.Add(-1)
+	left := p.connected.Add(-1)
+	if p.ctx.Err() == nil {
+		if left == 0 {
+			notify(p.rediscover)
+		} else {
+			notify(p.recheck)
+		}
+	}
 }
 
 func (p *node) fetch(v version, offset uint64, into []byte) bool {
@@ -332,11 +414,11 @@ func (p *node) fetchWithin(v version, offset uint64, into []byte, choose func([3
 		if good {
 			p.seen.Store(c, time.Now().UnixMilli())
 		}
-		p.giveBack(c, good)
 		if !good {
 			p.failures.Add(1)
-			p.policy.backoff(3 * time.Second)
+			p.policy.connectionFailed()
 		}
+		p.giveBack(c, good)
 	}()
 	c.SetDeadline(start.Add(limit))
 	b := binary.BigEndian.AppendUint64(k.file[:], offset)

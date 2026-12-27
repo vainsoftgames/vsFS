@@ -127,6 +127,9 @@ class Links(unittest.TestCase):
                 url = links.encode('Café', ('a+b.txt',))
                 self.assertTrue(tray.forward_link(url))
                 show.assert_not_called()
+                receiver.pending = app.restore
+                receiver.drain()
+                app.restore.assert_called_once()
                 receiver.drain()
                 show.assert_called_once_with(app, url)
             finally:

@@ -14,6 +14,34 @@ private func refused(_ work: () throws -> Void, line: Int = #line) {
     static let old = "3.0.9", new = "3.0.10"
 
     @MainActor static func main() async throws {
+        if Bundle.main.bundleIdentifier == "io.vainsoft.vsfs.session-tests" {
+            let log = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("events")
+            func record(_ value: String) {
+                let fd = open(log.path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+                precondition(fd >= 0)
+                defer { close(fd) }
+                let bytes = value + "\n"
+                precondition(bytes.withCString { write(fd, $0, bytes.utf8.count) } == bytes.utf8.count)
+            }
+            let mode = CommandLine.arguments.dropFirst().first
+            if mode == "update" {
+                let gate = try DesktopSession.updateGate()
+                defer { close(gate) }
+                record("updating")
+                try await Task.sleep(for: .seconds(30))
+                return
+            }
+            do {
+                guard try DesktopSession.enter(restoring: mode == "restore") else { return }
+            } catch let error as POSIXError where error.code == .EBUSY {
+                exit(16)
+            }
+            record("owner")
+            try await Task.sleep(for: .milliseconds(250))
+            DesktopSession.ready { record($0?.absoluteString ?? "focus") }
+            try await Task.sleep(for: .seconds(30))
+            return
+        }
         let base = URL(fileURLWithPath: CommandLine.arguments[1])
         let files = FileManager.default
         let suite = "io.vainsoft.vsfs.update-tests." + UUID().uuidString

@@ -35,6 +35,9 @@ func OpenClient(cfg ClientConfig) (*Access, error) {
 	if err := localPrivate(filepath.Dir(cfg.Index)); err != nil {
 		return nil, err
 	}
+	if e := requirePersistent(cfg.Fixture, filepath.Dir(cfg.Index), filepath.Dir(cfg.KeyFile)); e != nil {
+		return nil, e
+	}
 	cert, e := Key(cfg.KeyFile, false)
 	if e != nil {
 		return nil, e
@@ -58,14 +61,26 @@ func (a *Access) saved() (grants, error) {
 	if g.Schema != 1 || g.Scope != a.scope || !isHash(g.Origin) || len(g.Files) > MaxEntries {
 		return grants{}, errors.New("different client, library or replica set")
 	}
+	seen := make(map[string]bool, len(g.Files))
 	for _, f := range g.Files {
-		if !validName(f.Path) || !isHash(f.Token) || f.Size < 0 {
+		name := folded(f.Path)
+		if !validName(f.Path) || !isHash(f.Token) || f.Size < 0 || f.Size > int64(maxChunks)*Chunk ||
+			f.Modified <= 0 || seen[name] {
 			return grants{}, errors.New("invalid offline authorization")
 		}
+		seen[name] = true
 	}
 	return g, nil
 }
 func (a *Access) Grants() ([]Grant, error) { g, e := a.saved(); return g.Files, e }
+
+// A token identifies the entire verified catalog entry, including metadata.
+// Never take a saved output length (even zero) on trust.
+func (c *Client) matches(g Grant) bool {
+	loc, ok := c.current.Load().byToken[g.Token]
+	f := loc.entry.File
+	return ok && f.Path == g.Path && f.Size == g.Size && f.Modified == g.Modified && c.Has(g.Token)
+}
 
 // Enroll only after this client can open the file on the expected COLD
 // filesystem. No file contents cross the client's link during enrollment.
@@ -89,21 +104,41 @@ func (a *Access) Enroll() (int, error) {
 	if prev.Origin != "" && prev.Origin != origin {
 		return 0, errors.New("original SMB share required")
 	}
+	// Opening CIFS can take longer than the heartbeat lifetime. Do not
+	// replace local approvals with an empty set based on expired observations.
+	if err = a.Client.refreshDue(false); err != nil {
+		return 0, err
+	}
+	view := a.Client.current.Load()
+	if a.Client.Stats().Online < 2 {
+		return 0, errors.New("replicas became unavailable before enrollment")
+	}
 	g := grants{Schema: 1, Scope: a.scope, Origin: origin, Files: []Grant{}}
-	// Keep an already-approved file during a disagreement only if still
-	// published and readable by this user. Never change its pinned token.
-	accepted := map[string]Grant{}
-	for _, known := range prev.Files {
-		if a.Client.Has(known.Token) {
-			accepted[known.Path] = known
+	// Consider a candidate and the previously approved version separately.
+	// A stale majority must not displace the one remaining matching copy.
+	type choices struct{ current, previous Grant }
+	allowed := make(map[string]choices)
+	for _, old := range prev.Files {
+		if a.Client.matches(old) {
+			allowed[old.Path] = choices{previous: old}
 		}
 	}
-	for _, x := range a.Client.Entries() {
-		f := x.File
-		accepted[f.Path] = Grant{f.Path, x.Token, f.Size, f.Modified}
+	for _, entry := range a.Client.Entries() {
+		f := entry.File
+		row := allowed[f.Path]
+		row.current = Grant{f.Path, entry.Token, f.Size, f.Modified}
+		allowed[f.Path] = row
 	}
-	for _, grant := range accepted {
-		rel := filepath.FromSlash(native(grant.Path))
+	names := newSourceNames(root)
+	seen := make(map[string]bool)
+	for name, row := range allowed {
+		rel, e := names.resolve(name)
+		if e != nil {
+			if os.IsPermission(e) || os.IsNotExist(e) {
+				continue
+			}
+			return 0, e
+		}
 		st, e := protected(root, rel)
 		if e != nil {
 			if os.IsPermission(e) || os.IsNotExist(e) {
@@ -111,18 +146,29 @@ func (a *Access) Enroll() (int, error) {
 			}
 			return 0, e
 		}
-		if !st.Mode().IsRegular() || st.Size() != grant.Size || stamp(st.ModTime()) != grant.Modified {
+		if !st.Mode().IsRegular() {
 			continue
 		}
-		fd, e := checkedFile(root, rel, st)
-		if e != nil {
-			if os.IsPermission(e) || os.IsNotExist(e) {
+		for _, grant := range [...]Grant{row.current, row.previous} {
+			if grant.Token == "" || st.Size() != grant.Size || stamp(st.ModTime()) != grant.Modified {
 				continue
 			}
-			return 0, e
+			fd, e := checkedFile(root, rel, st)
+			if e != nil {
+				if os.IsPermission(e) || os.IsNotExist(e) {
+					break
+				}
+				return 0, e
+			}
+			fd.Close()
+			key := folded(name)
+			if seen[key] || len(g.Files) >= MaxEntries {
+				return 0, errors.New("ambiguous or oversized approval set")
+			}
+			seen[key] = true
+			g.Files = append(g.Files, grant)
+			break
 		}
-		fd.Close()
-		g.Files = append(g.Files, grant)
 	}
 	again, last, e := openSource(c.Cold, c.Fixture)
 	if e != nil {
@@ -136,6 +182,12 @@ func (a *Access) Enroll() (int, error) {
 	b, e := json.Marshal(g)
 	if e != nil || len(b) > MaxManifest {
 		return 0, errors.New("offline index too large")
+	}
+	if err = a.Client.refreshDue(false); err != nil {
+		return 0, err
+	}
+	if view != a.Client.current.Load() || a.Client.Stats().Online < 2 {
+		return 0, errors.New("replica membership or catalogs changed during enrollment, preserving previous approvals")
 	}
 	if e = saveAtomic(c.Index, b, 0600); e != nil {
 		return 0, e
@@ -165,9 +217,12 @@ func (a *Access) Export(name, dest string) error {
 	if err = a.Client.Refresh(); err != nil {
 		return err
 	}
-	if !a.Client.Has(grant.Token) {
-		return errors.New("approved version unavailable")
+	if !a.Client.matches(grant) {
+		return errors.New("approved version unavailable or inconsistent")
 	}
+	// Long exports can outlive the first heartbeat, even when the server is
+	// healthy. Preserve the same freshness policy as the mounted client.
+	a.Client.Watch()
 	f, err := os.CreateTemp(dir, ".restore-*")
 	if err != nil {
 		return err

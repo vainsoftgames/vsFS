@@ -49,7 +49,7 @@ def save_one(drive, chunk, data, barrier):
     }
 
 
-def run(exe, base, count, rounds, sizes):
+def run(exe, base, count, rounds, sizes, paired=None):
     volumes = []
     try:
         for i in range(count):
@@ -72,7 +72,7 @@ def run(exe, base, count, rounds, sizes):
                     }
                 )
             )
-            m = Mount(exe, cfg)
+            m = Mount(paired[i] if paired else exe, cfg)
             volumes.append((m, drive))
             m.start()
         cases = []
@@ -81,8 +81,13 @@ def run(exe, base, count, rounds, sizes):
                 for kib, mib in sizes:
                     payload = os.urandom(mib * MiB)
                     barrier = threading.Barrier(count)
-                    saves = [pool.submit(save_one, d, kib * 1024, payload, barrier) for m, d in volumes]
-                    samples = [s.result() for s in saves]
+                    # With two versions paired, alternate submission order. Keep the
+                    # report columns in executable order regardless of who went first.
+                    order = list(range(count))
+                    if paired and n % 2:
+                        order.reverse()
+                    saves = {i: pool.submit(save_one, volumes[i][1], kib * 1024, payload, barrier) for i in order}
+                    samples = [saves[i].result() for i in range(count)]
                     cases.append({"round": n + 1, "writeKiB": kib, "fileMiB": mib, "saves": samples})
                     print(
                         exe.name,
@@ -116,6 +121,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 13))
     parser.add_argument("--volumes", type=int, default=2, choices=range(1, 5))
     parser.add_argument("--mixed", action="store_true")
+    parser.add_argument("--paired", action="store_true", help="Save identical bytes on two builds at the same time")
     parser.add_argument("--limit-ms", type=float, default=0, help="Fail if a write takes this long")
     args = parser.parse_args()
     report = args.report.absolute()
@@ -125,17 +131,23 @@ def main():
         sizes += [(4, 8), (64, 32)]
     results = []
     binaries = []
-    for exe in args.executables:
+    if args.paired and (len(args.executables) != 2 or args.volumes != 2):
+        parser.error("--paired requires two executables and two volumes")
+    paths = [p.resolve(strict=True) for p in args.executables]
+    groups = [paths] if args.paired else [[p] for p in paths]
+    for group in groups:
         # Leave the temporary directory intact if unmount fails.
         base = Path(tempfile.mkdtemp(prefix="vsfs-pressure-", dir="/private/tmp"))
-        cases = run(exe.resolve(strict=True), base, args.volumes, args.rounds, sizes)
+        cases = run(group[0], base, args.volumes, args.rounds, sizes, paired=group if args.paired else None)
         shutil.rmtree(base)
-        results.append(cases)
-        binaries.append(binary_info(exe.resolve(strict=True)))
-        save(report, {"volumes": args.volumes, "binaries": binaries, "builds": results})
-        for kib, mib in sizes:
-            times = [s["ms"] for c in cases if c["writeKiB"] == kib for s in c["saves"]]
-            print(kib, "KiB writes, median ms", statistics.median(times), "max", max(times))
+        for i, exe in enumerate(group):
+            rows = [{**case, "saves": [case["saves"][i]]} for case in cases] if args.paired else cases
+            results.append(rows)
+            binaries.append(binary_info(exe))
+            for kib, mib in sizes:
+                times = [s["ms"] for c in rows if c["writeKiB"] == kib for s in c["saves"]]
+                print(binaries[-1]["version"], kib, "KiB writes, median ms", statistics.median(times), "max", max(times))
+        save(report, {"volumes": args.volumes, "paired": args.paired, "binaries": binaries, "builds": results})
     if args.limit_ms:
         check(
             all(s["worstWriteMs"] < args.limit_ms for cases in results for c in cases for s in c["saves"]),

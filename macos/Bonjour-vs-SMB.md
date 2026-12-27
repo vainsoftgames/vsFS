@@ -42,6 +42,10 @@ The managed Windows runner could not access the desktop user's SMB login or Curr
 
 A targeted one-shot mDNS question recovered the Windows announcement when system DNS-SD alone missed it. The initial Windows adapter order also put a gateway-less Hyper-V switch ahead of Ethernet. The new selector chose Ethernet automatically with both literal NAS and fallback routing. macOS discovered Windows. Windows received a **512 KiB file from Mac HOT** on the separately negotiated reverse streams even when Windows did not discover Mac independently. Four request connections were available in each direction. Mac served 524,288 bytes, Windows verified 524,288, and Mac read zero file payload from SMB during delivery. The final native Windows suite passed 13 tests, including one-sided discovery, legacy compatibility and rejection of an unpaired request. The six DLL exports loaded from the isolated path. The temporary provider exited successfully.
 
+## Recovery after a Windows interruption
+
+A [separate mounted-drive test](../docs/Bonjour-Heartbeat.md) interrupted the Windows provider during idle operation and during new reads. All six recoveries were automatic. SMB continued serving new files throughout rediscovery.
+
 ## Test harness
 
 - [Provider](../peer/bench_windows.go) requires a Windows-only test tag, CGO disabled, a SHA-256-pinned test manifest and an explicit run argument. The production DLL always uses DPAPI. The short-lived test process cannot accept arbitrary file paths.

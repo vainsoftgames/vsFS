@@ -52,10 +52,123 @@ fn info(m:&fs::Metadata)->FileInfo{
  FileInfo{file_attributes:if m.is_dir(){16}else{32},file_size:size,allocation_size:size.div_ceil(4096)*4096,
  creation_time:m.creation_time(),last_write_time:m.last_write_time(),change_time:m.last_write_time(),last_access_time:m.last_access_time(),..Default::default()}
 }
+#[cfg(test)]
+mod directory_tests {
+    use super::*;
+
+    fn fill(buffer:&DirBuffer,budget:&mut DirectoryBudget)->winfsp::Result<()> {
+        let lock=buffer.acquire(true,None)?;
+        budget.entry(4).map_err(directory_error)?;
+        let mut item=DirInfo::<255>::new();
+        item.set_name("file")?;
+        lock.write(&mut item)?;
+        Ok(())
+    }
+
+    #[test]
+    fn retained_buffers_and_failed_rewind() {
+        let _init=winfsp::winfsp_init_or_die();
+        let pool=Arc::new(Mutex::new(Limits{bytes:16384,entries:1}));
+        let (mut a,mut b)=(None,None);
+        snapshot(&mut a,&pool,true,fill).unwrap();
+        snapshot(&mut a,&pool,false,|_,_|panic!("continuation rebuilt")).unwrap();
+        let err=snapshot(&mut b,&pool,true,fill).unwrap_err();
+        assert_eq!(err.to_ntstatus() as u32,0xc000009a);
+        assert!(b.is_none());
+        let err=snapshot(&mut a,&pool,true,|buffer,budget|{
+            fill(buffer,budget)?;
+            budget.entry(1).map_err(directory_error)
+        }).unwrap_err();
+        assert_eq!(err.to_ntstatus() as u32,0xc000009a);
+        assert!(a.is_none());
+        assert_eq!(pool.lock().unwrap().bytes,16384);
+        snapshot(&mut b,&pool,false,fill).unwrap();
+        drop(b);
+        assert_eq!(pool.lock().unwrap().entries,1);
+    }
+
+    #[test]
+    fn local_limits_and_checked_size() {
+        let mut budget=DirectoryBudget::new(Arc::new(Mutex::new(MOUNT)));
+        budget.limit=Limits{bytes:1024,entries:2};
+        assert!(budget.entry(usize::MAX).is_err());
+        budget.charge(1024,2).unwrap();
+        assert!(budget.charge(1,0).is_err());
+        assert!(budget.charge(0,1).is_err());
+    }
+
+    #[test]
+    fn shared_bytes_released_on_close() {
+        let pool=Arc::new(Mutex::new(Limits{bytes:1024,entries:8}));
+        let mut first=DirectoryBudget::new(pool.clone());
+        let mut second=DirectoryBudget::new(pool);
+        first.entry(8).unwrap();
+        assert_eq!(second.entry(8).unwrap_err().kind(),io::ErrorKind::OutOfMemory);
+        drop(first);
+        second.entry(8).unwrap();
+    }
+}
 struct Node{remote:Option<nfs41::Meta>,rel:PathBuf,path:PathBuf,info:FileInfo,_guards:Vec<File>,key:String}
-struct Open{writer:Mutex<Option<stage::Writer>>,node:Node,dir:DirBuffer,lease:Mutex<Option<Arc<Generation>>>}
+// One reservation spans all pages, both layers and the published buffer.
+// Keep conservative temporary charges until WinFsp releases the snapshot.
+#[derive(Clone, Copy)]
+struct Limits { bytes:usize, entries:usize }
+const LIST:Limits=Limits{bytes:64<<20,entries:65_536};
+const MOUNT:Limits=Limits{bytes:256<<20,entries:262_144};
+type Pool=Arc<Mutex<Limits>>;
+struct DirectoryBudget { pool:Pool, limit:Limits, used:Limits }
+fn exhausted()->io::Error {
+    io::Error::new(io::ErrorKind::OutOfMemory,"Directory listing exceeds byte or entry budget")
+}
+impl DirectoryBudget {
+    fn new(pool:Pool)->Self {
+        Self{pool,limit:LIST,used:Limits{bytes:0,entries:0}}
+    }
+    fn charge(&mut self,bytes:usize,entries:usize)->io::Result<()> {
+        let mut free=self.pool.lock().unwrap();
+        if bytes>self.limit.bytes-self.used.bytes || entries>self.limit.entries-self.used.entries
+            || bytes>free.bytes || entries>free.entries {return Err(exhausted())}
+        free.bytes-=bytes;
+        free.entries-=entries;
+        self.used.bytes+=bytes;
+        self.used.entries+=entries;
+        Ok(())
+    }
+    fn entry(&mut self,len:usize)->io::Result<()> {
+        // Allow for vector/hash table slack, metadata, lowercase keys and UTF-16.
+        let bytes=len.checked_mul(12).and_then(|n|n.checked_add(512)).ok_or_else(exhausted)?;
+        self.charge(bytes,1)
+    }
+}
+impl Drop for DirectoryBudget {
+    fn drop(&mut self) {
+        let mut free=self.pool.lock().unwrap();
+        free.bytes+=self.used.bytes;
+        free.entries+=self.used.entries;
+    }
+}
+fn directory_error(e:io::Error)->FspError {
+    if e.kind()==io::ErrorKind::OutOfMemory {status(0xc000009a)} else {e.into()}
+}
+struct Snapshot { buffer:DirBuffer, _budget:DirectoryBudget }
+fn snapshot<'a>(current:&'a mut Option<Snapshot>,pool:&Pool,reset:bool,
+    fill:impl FnOnce(&DirBuffer,&mut DirectoryBudget)->winfsp::Result<()>)
+    ->winfsp::Result<&'a DirBuffer> {
+    if reset || current.is_none() {
+        // Drop the previous allocation before reserving a replacement. Never
+        // make a failed fill visible, even on a subsequent marker read.
+        *current=None;
+        let mut budget=DirectoryBudget::new(pool.clone());
+        budget.charge(4096,0).map_err(directory_error)?;
+        let buffer=DirBuffer::new();
+        fill(&buffer,&mut budget)?;
+        *current=Some(Snapshot{buffer,_budget:budget});
+    }
+    Ok(&current.as_ref().unwrap().buffer)
+}
+struct Open{writer:Mutex<Option<stage::Writer>>,node:Node,dir:Mutex<Option<Snapshot>>,lease:Mutex<Option<Arc<Generation>>>}
 struct Library{peer:Arc<std::sync::OnceLock<peer::Peer>>,label:String,nfs:Option<Arc<Mutex<nfs41::Client>>>,root:PathBuf,cache:Arc<Cache>,sd:Vec<u8>,stage:stage::Stage,
- paths:Mutex<std::collections::HashMap<PathBuf,usize>>}
+ directories:Pool,paths:Mutex<std::collections::HashMap<PathBuf,usize>>}
 impl Library{
  fn lookup(&self,name:&U16CStr)->winfsp::Result<Node>{
  let name=name.to_string().map_err(|_|status(0xc0000033))?;
@@ -124,7 +237,7 @@ impl FileSystemContext for Library{
  if node.info.file_attributes==16 && options&0x40!=0{return Err(status(0xc00000ba))}
  if node.info.file_attributes!=16 && options&1!=0{return Err(status(0xc0000103))}
  *out.as_mut()=node.info.clone();
- Ok(Open{writer:Mutex::new(None),node,dir:DirBuffer::new(),lease:Mutex::new(None)})
+ Ok(Open{writer:Mutex::new(None),node,dir:Mutex::new(None),lease:Mutex::new(None)})
  }
  fn cleanup(&self,c:&Open,_:Option<&U16CStr>,_:u32){
     // A later paging write may reopen the backing file.
@@ -178,15 +291,16 @@ impl FileSystemContext for Library{
  }Ok(())}
  fn read_directory(&self,c:&Open,_:Option<&U16CStr>,marker:DirMarker,b:&mut[u8])->winfsp::Result<u32>{
  if c.node.info.file_attributes!=16{return Err(status(0xc0000103))}
- match c.dir.acquire(marker.is_none(),None){
- Ok(lock)=>{
+ let mut current=c.dir.lock().map_err(|_|status(0xc00000e9))?;
+ let buffer=snapshot(&mut current,&self.directories,marker.is_none(),|buffer,budget|{
+ let lock=buffer.acquire(true,None)?;
  let mut seen=std::collections::HashSet::new();
  for folder in [self.stage.tree.join(&c.node.rel),self.root.join(&c.node.rel)] {
  if let Some(n)=&self.nfs {
     if folder==self.root.join(&c.node.rel){
-        let list=match n.lock().unwrap().list(&c.node.rel){
+        let list=match n.lock().unwrap().list(&c.node.rel,budget){
             Ok(l)=>l,Err(e) if e.kind()==io::ErrorKind::NotFound && !c.node.rel.as_os_str().is_empty()=>continue,
-            Err(e)=>return Err(e.into())
+            Err(e)=>return Err(directory_error(e))
         };
         for (name,meta) in list{
             if !seen.insert(name.to_lowercase()){continue}
@@ -201,14 +315,16 @@ impl FileSystemContext for Library{
  for part in c.node.rel.iter(){dir.push(part);guards.push(guard(&dir)?);}
  for entry in fs::read_dir(&folder)?{
  let entry=entry?;let name=entry.file_name();
+ budget.entry(name.len()).map_err(directory_error)?;
  if !name.to_str().is_some_and(valid){continue}
  let m=entry.metadata()?;if m.file_attributes()&0x400!=0{continue}
  if !seen.insert(name.to_string_lossy().to_lowercase()){continue}
  let mut item=DirInfo::<255>::new();item.set_name(&name)?;*item.file_info_mut()=info(&m);lock.write(&mut item)?;
  }
  }
- },Err(e) if e.to_ntstatus()==0=>(),Err(e)=>return Err(e)}
- Ok(c.dir.read(marker,b))
+ Ok(())
+ })?;
+ Ok(buffer.read(marker,b))
  }
  fn read(&self,c:&Open,b:&mut[u8],offset:u64)->winfsp::Result<u32>{
  let n=&c.node;
@@ -247,6 +363,10 @@ impl FileSystemContext for Library{
 fn main()->Result<(),Box<dyn std::error::Error>>{
  let _init=winfsp::winfsp_init_or_die();
  let args:Vec<_>=std::env::args().collect();
+ if args.len()==2 && args[1]=="--check-peer" {
+    peer::check_install()?;
+    return Ok(())
+ }
  if args.len()==4 && args[1]=="--peer-id" {
     peer::validate_paths(&args[2],&args[3])?;
     println!("{}",peer::identity(&args[2],&args[3])?);
@@ -254,7 +374,8 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
  }
  if args.len()==3 && args[1]=="--discover" {
     let mut client=nfs41::Client::connect(&format!("nfs://{}/",args[2])).map_err(|e|format!("Opening NFS root: {e}"))?;
-    for (name,m) in client.list(Path::new("")).map_err(|e|format!("Listing NFS root: {e}"))? {
+    let mut budget=DirectoryBudget::new(Arc::new(Mutex::new(LIST)));
+    for (name,m) in client.list(Path::new(""),&mut budget).map_err(|e|format!("Listing NFS root: {e}"))? {
         if m.kind==2 && !name.contains(['?','#','%']) && client.readable(Path::new(&name)).is_ok(){
             println!("{name}");
         }
@@ -333,7 +454,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
  let mut params=VolumeParams::new();
  params.filesystem_name("vsFS").sector_size(512).sectors_per_allocation_unit(8).case_preserved_names(true).unicode_on_disk(true).persistent_acls(true).read_only_volume(false).pass_query_directory_pattern(false);
  let sharing=Arc::new(std::sync::OnceLock::new());
- let mut host:FileSystemHost<Library>=FileSystemHost::new(params,Library{peer:sharing.clone(),label,nfs,root,cache:cache.clone(),sd:descriptor()?,stage,paths:Mutex::default()})?;
+ let mut host:FileSystemHost<Library>=FileSystemHost::new(params,Library{peer:sharing.clone(),label,nfs,root,cache:cache.clone(),sd:descriptor()?,stage,directories:Arc::new(Mutex::new(MOUNT)),paths:Mutex::default()})?;
  progress("Attaching WinFsp drive");
  host.mount(std::ffi::OsStr::new(&letter))?;host.start()?;
  let result=(||->io::Result<()>{

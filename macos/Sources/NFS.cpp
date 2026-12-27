@@ -308,21 +308,16 @@ void Protocol::directory(Input &in, Output &out, uint64_t id, const string &path
     auto maximum = std::min<uint32_t>(plus ? in.u32() : dirCount, maxIO);
     auto a = library.info(path);
     require(a.directory, ENOTDIR, "Directory required");
-    std::shared_ptr<Listing> page;
+    DirectorySnapshots::Page page;
     if (!cookie) {
-        page = std::make_shared<Listing>(Listing{id, library.list(path)});
+        auto names = library.list(path);
         if (path.empty() && hasIcon())
-            page->names.emplace_back(iconName);
-        std::lock_guard guard(listingsLock);
+            names.emplace_back(iconName);
+        page = std::make_shared<DirectorySnapshots::Listing>(id, std::move(names));
         verifier = ++viewId;
-        listings[verifier] = page;
-        while (listings.size() > 64)
-            listings.erase(listings.begin());
     } else {
-        std::lock_guard guard(listingsLock);
-        auto it = listings.find(verifier);
-        require(it != listings.end() && it->second->directory == id, badCookie, "Directory listing expired");
-        page = it->second;
+        page = listings.find(verifier, id);
+        require(page != nullptr, badCookie, "Directory listing expired");
     }
     auto &names = page->names;
     require(cookie <= names.size(), badCookie, "Invalid continuation");
@@ -344,10 +339,8 @@ void Protocol::directory(Input &in, Output &out, uint64_t id, const string &path
     }
     require(cookie > start || cookie == names.size(), tooSmall, "Directory buffer too small");
     out.u32(0).u32(cookie == names.size());
-    if (cookie == names.size() && start == 0) {
-        std::lock_guard guard(listingsLock);
-        listings.erase(verifier);
-    }
+    if (start == 0 && cookie < names.size())
+        listings.retain(verifier, std::move(page));
 }
 void Protocol::operation(uint32_t proc, Input &in, Output &out) {
     if (proc == Null)

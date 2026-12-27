@@ -87,7 +87,9 @@ def forward_link(url):
 
 class Tray:
     def __init__(self, app):
+        from collections import deque
         self.app = app
+        self.links = deque()
         self.pending = None
         self.hwnd = create(0, 'STATIC', LINK_WINDOW, 0, 0, 0, 0, 0, None, None, None, None)
         if not self.hwnd:
@@ -109,17 +111,19 @@ class Tray:
         self.timer = self.app.window.after(150, self.drain)
         if action:
             action()
+        elif self.links:
+            from vsfs_links import open_link
+            open_link(self.app, self.links.popleft())
 
     def dispatch(self, hwnd, msg, wp, lp):
         if msg == 0x4A and lp:  # WM_COPYDATA, copy before returning to Windows
             data = LinkData.from_address(lp)
-            if data.tag == 1 and 0 < data.size <= 13000 and data.data and not self.pending:
-                from vsfs_links import open_link
+            if data.tag == 1 and 0 < data.size <= 13000 and data.data and len(self.links) < 32:
                 try:
                     url = c.string_at(data.data, data.size).decode('utf-8')
                 except UnicodeError:
                     return 0
-                self.pending = lambda: open_link(self.app, url)
+                self.links.append(url)
                 return 1
             return 0
         if msg == CALLBACK:

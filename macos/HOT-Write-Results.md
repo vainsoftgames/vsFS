@@ -2,6 +2,29 @@
 
 **The fix is in 0.3.0 build 5.** We reduced the size and number of writes in flight between macOS and the local vsFS process. Across 45 concurrent-drive saves and 18 saves over a real SMB library, no individual write reached a second. The longest was 44.3 ms. The previous build paused for up to 6.04 seconds in one write. This result is specific to the tested workloads.
 
+## 0.4.0 recovery build
+
+The signed 0.4.0 (7) build was exercised alongside the previous signed 0.3.0 (5) on the same Mac. Across **114 local saves** (66 on 0.4.0), no individual write stalled for a second. The slowest write took 518 ms. Each test used private APFS folders, a long sync delay and digest verification after the save. These are local staging measurements. No server or network speed is implied.
+
+An [initial run](Tests/results/hot-0.4.0-pressure.json) of 18 saves with two new-build volumes showed a 335 ms worst write and 2.60 s median for whole 128 MiB saves. A [48-save comparison](Tests/results/hot-0.4.0-alternating.json) alternated the two versions in ABBA BAAB order, two volumes per build. The 128 MiB medians were 2.59 s and 2.57 s. The 8 MiB medians were 822 ms and 1,704 ms. Times varied considerably across sequential rounds, including the old binary. These measurements prompted a side-by-side check.
+
+For the [paired comparison](Tests/results/hot-0.4.0-paired.json), one volume ran each version. The clients started each save at a barrier with identical random bytes. Thread submission order alternated. Eight rounds at each size yielded 24 matched pairs. The last column is the median of the **within-pair** time differences (0.4.0 minus 0.3.0). Each of the other columns is a separate median. Independent medians can differ from paired results.
+
+| File size and application write size | 0.3.0 save | 0.4.0 save | Median paired difference |
+| --- | ---: | ---: | ---: |
+| 128 MiB in 1 MiB calls | 648.0 ms | 648.1 ms | +0.08 ms |
+| 32 MiB in 64 KiB calls | 146.3 ms | 143.4 ms | −1.72 ms |
+| 8 MiB in 4 KiB calls | 205.6 ms | 224.3 ms | +0.15 ms |
+
+Seven of eight small-file pairs finished within 6 ms of each other. The remaining pair took 54.5 ms longer on the new version. This short comparison controls for concurrent load but cannot attribute every delay or predict performance on a different Mac. The earlier multi-second pause between individual writes was absent in all three runs.
+
+```sh
+python3 -B macos/Tests/pressure.py "$previous" "$current" --mixed --paired \
+  --volumes 2 --rounds 8 --report /private/tmp/vsfs-side-by-side.json
+```
+
+Set `previous` and `current` to the executables inside the respective app bundles. Use a fresh report path.
+
 ## Where the pause occurred
 
 The first clue came from [comparing SMB and NFS 4.1](NFS-vs-SMB.md). Both protocols could pause while staging a new file. A subsequent run with 0.2.1 reproduced it in one of three mixed SMB rounds. One application write took 6,026.9 ms out of 6,193.6 ms for a 128 MiB save. The final `fsync` took 21.5 ms. vsFS reported zero file bytes read from or uploaded to the NAS during staging.

@@ -1,10 +1,12 @@
 # vsFS for Mac
 
-**0.3.0 · build 5** · [Links](../docs/vsfs-links.md) · [Updates](UPDATES.md) · [HOT write measurements](HOT-Write-Results.md) · [Verification](VERIFICATION.md)
+**0.4.1 · build 11** · [Live desktop results](../docs/Bonjour-Desktop.md) · [Directory and connection limits](../docs/Daybreak-0.4.1.md) · [Windows recovery tests](../docs/Bonjour-Recovery.md) · [SMB recovery and replicas](../docs/HA.md) · [HA tests](../docs/HA-Verification.md) · [Links](../docs/vsfs-links.md) · [Updates](UPDATES.md) · [HOT write measurements](HOT-Write-Results.md) · [Verification](VERIFICATION.md)
 
 vsFS presents a named volume in Finder. It reads the library from COLD, keeps frequently read data in HOT, and stages new files and edits on the Mac. After 15 idle seconds per file, vsFS syncs new files and edits automatically. It chooses the newer version and keeps a verified backup when it replaces a different version.
 
 ## Open your library
+
+One vsFS app manages all your volumes for the current Mac user. Opening it again brings back the drive window. A second launch carrying a `vsfs://` link passes the link to the running app. Command-line operations and the update worker can still run while the app is open.
 
 1. Connect the existing **vsEarth** share in Finder.
 2. Open `~/Applications/vsFS.app`. Select **vsFS** and click **Mount Drive**.
@@ -39,6 +41,20 @@ Each volume needs a distinct name, HOT folder and mount location. The mount fold
 
 While mounted, the sliders button or **Command–Comma** opens **Cache & Sync**. Set the idle time for sync from 1 to 3,600 seconds. Change the cache limit, free-space reserve or expiry independently and click **Apply**. Choose seconds, minutes, hours, days, **On eject**, or **Never**. The last two options respectively clear clean blocks on eject or disable idle expiration. Pressure may remove older clean blocks sooner. Pending data does not expire. macOS can serve reads from memory without a request to vsFS, so idle time reflects reads the app observes.
 
+## Overnight NAS maintenance
+
+Mount an SMB library while it is online once with this version. vsFS remembers the original share and folder, observed names, file versions and COLD capacity. When the NAS disappears the drive stays mounted. It can also restart offline with the same profile and intact HOT data. The capacity shown during an outage is the last known COLD capacity. Available space for new queued work still depends on local storage and its reserve.
+
+- In **Offline** mode, open pending work and verified cached ranges. An optional approved replica can supply other selected content. Seeing a name does not imply that all its bytes are available. A missing range returns an error. An in-place edit that needs unavailable original data must wait.
+- Save new files and supported edits on HOT. vsFS preserves them across restarts and suspends publication until the original library is verified. The idle timer is per file. On return, eligible changes reconcile automatically with verified backups. Keep the Mac and HOT disk safe until sync finishes.
+- vsFS checks the mount and retries a silent SMB reconnect when macOS has saved access. If the app asks you to sign in, reconnect the original share in Finder. Use the original server name, mount path and folder. A different share, same-named empty directory or different library leaves the queue on HOT. Avoid clearing clean cache data during an outage.
+
+## Optional Linux replicas
+
+Read the [HA guide](../docs/HA.md) before pairing. A separate operator chooses the folders held on each local server disk. With the SMB volume ejected, use **Volume Settings → Add Replicas** to enter two to four authorized servers. This is off by default. New approvals need matching versions on two servers plus access to the original SMB file. During an outage, one surviving server can supply an approved version. Writes remain local until SMB recovers.
+
+**Heartbeat** shows each server's state, last contact and next check. The Mac checks about every 15 seconds. A failed check or 30 seconds without confirmation takes a server out of reads. Unavailable servers are rechecked in the background at increasing intervals up to a minute. The local command `status` exposes this data under `haNodes`.
+
 ## Wi-Fi performance
 
 vsFS starts with 512 KiB cache ranges for previews and random reads. It fetches up to 4 MiB at a time when a reader has covered at least three quarters of the preceding 4 MiB window. The first ranges can arrive concurrently. Cached ranges survive remounts and the previous 4 MiB cache format remains readable. A large replacement can save locally without downloading the original first. In-place edits reuse clean ranges whose NAS file ID, size, birth time and modification time still match, fetching gaps from COLD. Automatic sync still verifies the old and new versions.
@@ -55,7 +71,9 @@ A Mac and Windows prototype can use another trusted machine’s clean cache for 
 2. Exchange the public IDs through a trusted channel and confirm the exact IDs on both sides. Select **Use This Device**, save and mount. Pair one device per volume. To stop sharing, eject, choose **Manage Pairing… → Remove Pairing** and save.
 3. Read the same file at each end. A device uses its local data first. On a miss, it checks SMB metadata and may ask the paired device for a verified range. The peer choice considers recent transfer times. Unavailable, changed, untrusted or slow responses fall back to SMB. The dashboard reports peer traffic when enabled.
 
-A trusted peer can supply content the receiver has never seen. Integrity checks cannot detect a deliberately dishonest provider or every edit with preserved size and timestamps. Pair only devices authorized for all the same data. The [protocol and trust model](../docs/bonjour-handoff.md) and [Windows test record](../docs/bonjour-windows-results.md) describe the limits. Mac local-only Bonjour and Windows adapter tests passed separately. A live Windows-to-Mac transfer remains unverified.
+A trusted peer can supply content the receiver has never seen. Integrity checks cannot detect a deliberately dishonest provider or every edit with preserved size and timestamps. Pair only devices authorized for all the same data. The [protocol and trust model](../docs/bonjour-handoff.md) and [Windows test record](../docs/bonjour-windows-results.md) describe the limits. The live two-way benchmark used real Windows NVMe objects and a version-matched metadata fixture on Windows. The Mac checked SMB directly.
+
+vsFS checks one idle connection at a time, about 450 ms after the previous check finishes. If one fails, it checks the remaining idle connections together. Reads skip any connection that has gone 30 seconds without a verified reply, including after sleep. When Windows returns, the existing Mac volume can use it again without a remount or another pairing. On this LAN the [Windows initiator](../docs/bonjour-handoff.md#windows-artifacts) found the Mac and supplied verified files in both directions without a Windows TCP listener. See the [recovery measurements](../docs/Bonjour-Recovery.md).
 
 ## Direct NFS 4.1 on UniFi Drive
 
@@ -117,7 +135,7 @@ For a separate NFS profile, use a unique name and HOT folder. The last command r
 ./macos/vsfs --volume "vsFS NFS" serve
 ```
 
-`mount-on-startup on` and `mount-on-startup off` control the selected volume without registering a login item. Use `peer-id`, `peer-pair ID` and `peer-off` for explicit peer setup on an ejected SMB volume. Never exchange private keys.
+`mount-on-startup on` and `mount-on-startup off` control the selected volume without registering a login item. Use `peer-id`, `peer-pair ID` and `peer-off` for explicit peer setup on an ejected SMB volume. Use `ha-pair IP:PORT@ID IP:PORT@ID` or `ha-off` on an ejected volume to manage replicas. Never exchange private keys.
 
 Use `sync` to skip the countdown for ready files. The older `push` and `push --include-edits` commands now both sync new files and edits. `evict` clears clean blocks. `unmount` requests a normal eject. `apply` reads the saved limits, expiry and sync delay into a running volume. All commands accept `--config FILE` in place of `--volume NAME`. See `--help` for the full list.
 
@@ -148,6 +166,10 @@ python3 -B macos/Tests/icon.py "$exe"
 python3 -B macos/Tests/peers.py "$exe"
 python3 -B macos/Tests/authorization.py
 python3 -B macos/Tests/mounted.py "$exe"
+python3 -B macos/Tests/offline.py "$exe"
+/bin/bash macos/Tests/stalls.sh
+# With VSFS_PEER=1 and an absolute helper path from peer/build-ha.sh
+python3 -B macos/Tests/ha.py "$exe" --helper /absolute/new-output/vsfs-ha-darwin-arm64
 python3 -B macos/Tests/autosync.py "$exe"
 python3 -B macos/Tests/during_transfer.py "$exe"
 python3 -B macos/Tests/volumes.py "$exe"
@@ -163,6 +185,7 @@ The following optional tests create and remove a unique temporary subdirectory o
 python3 -B macos/Tests/peers.py "$exe" --smb /Volumes/vsEarth/projects/vsFS
 python3 -B macos/Tests/icon.py "$exe" --smb /Volumes/vsEarth/projects/vsFS
 python3 -B macos/Tests/mounted.py "$exe" --nas /Volumes/vsEarth/projects/vsFS
+python3 -B macos/Tests/offline.py "$exe" --nas /Volumes/vsEarth/projects/vsFS
 python3 -B macos/Tests/autosync.py "$exe" --nas /Volumes/vsEarth/projects/vsFS
 python3 -B macos/Tests/during_transfer.py "$exe" --nas /Volumes/vsEarth/projects/vsFS
 python3 -B macos/Tests/benchmark.py "$exe" --nas /Volumes/vsEarth/projects/vsFS --size-mib 64

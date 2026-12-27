@@ -26,7 +26,7 @@ fn check(code:i32)->io::Result<()> {
     if code<0 {Err(io::Error::other(format!("SHA256 failed {code:x}")))} else {Ok(())}
 }
 
-pub fn capture(tree:&Path, rel:&Path, src:&mut File, mut copy:Option<&mut File>)->io::Result<()> {
+pub fn sha256(src:&mut File, mut copy:Option<&mut File>)->io::Result<[u8;32]> {
     let mut hash=Digest(0,0);
     let name:Vec<_>="SHA256".encode_utf16().chain(Some(0)).collect();
     unsafe {
@@ -45,6 +45,11 @@ pub fn capture(tree:&Path, rel:&Path, src:&mut File, mut copy:Option<&mut File>)
     if count!=src.metadata()?.len(){return Err(io::ErrorKind::UnexpectedEof.into())}
     let mut digest=[0;32];
     unsafe {check(BCryptFinishHash(hash.1,digest.as_mut_ptr(),32,0))?;}
+    Ok(digest)
+}
+
+pub fn capture(tree:&Path, rel:&Path, src:&mut File, copy:Option<&mut File>)->io::Result<()> {
+    let digest=sha256(src,copy)?;
     let mut dir=tree.parent().unwrap().to_owned();
     let mut guards=Vec::new();
     for part in Path::new("originals").iter().chain(rel.parent().unwrap().iter()){

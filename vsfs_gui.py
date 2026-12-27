@@ -50,8 +50,10 @@ def discover(host):
 
 
 class App:
-    def __init__(self,window,drive_icons=None):
+    def __init__(self,window,drive_icons=None,*,isolated=False):
         self.window=window
+        self.isolated=isolated
+        self.inbox=None
         self.drive_icons=drive_icons
         if drive_icons:
             window.bind('<Destroy>',lambda event: drive_icons.close() if event.widget is window else None,add='+')
@@ -65,7 +67,7 @@ class App:
         from gui_design import shell
         shell(self,window)
         try:
-            if PROFILE.exists():
+            if not isolated and PROFILE.exists():
                 data=json.loads(PROFILE.read_text())
                 for item in [data,*data.get('additional',[])]:
                     self.add(item)
@@ -77,7 +79,7 @@ class App:
         self.hidden=False
         try:
             from vsfs_tray import Tray
-            self.tray=Tray(self)
+            if not isolated: self.tray=Tray(self)
         except (AttributeError,OSError):
             self.tray=None
         if not self.tray or not self.tray.available:
@@ -85,7 +87,7 @@ class App:
         window.protocol('WM_DELETE_WINDOW',self.close)
         from vsfs_update_ui import Updates
         self.updates=Updates(self)
-        if __name__=='__main__':
+        if not isolated and __name__=='__main__':
             window.after(1200,self.updates.startup)
 
     def add(self,data=None):
@@ -131,6 +133,8 @@ class App:
                             raise ValueError('Use separate storage and mount paths for each drive.')
 
     def persist(self,drive,new):
+        if self.isolated:
+            raise ValueError('Isolated volumes cannot modify saved profiles.')
         items=[new if d is drive else d.saved for d in self.drives]
         items=[item for item in items if item]
         if items:
@@ -178,6 +182,7 @@ class App:
         self.hidden=False
         self.window.deiconify()
         self.window.lift()
+        self.window.focus_force()
 
     def close(self):
         if self.running(): self.hide()
@@ -185,6 +190,7 @@ class App:
 
     def exit(self):
         if self.installing: return
+        if self.inbox: self.inbox.closing()
         self.closing=True
         if not self.running(): self.window.destroy()
         else:
@@ -332,6 +338,7 @@ class Drive:
             self.log_path=run.with_suffix('.log')
             self.log=self.log_path.open('w')
             env=dict(os.environ,VSFS_PROGRESS="1",VSFS_SYNC="1",VSFS_IDLE_SECONDS=str(TTL[self.ttl.get()]))
+            if self.owner.isolated: env.pop('VSFS_SYNC',None)
             env.pop('VSFS_PEER_PIN',None)
             self.peer_offset=0
             if library and drive.get('bonjour'):
@@ -348,6 +355,7 @@ class Drive:
             self.mount_button.configure(state='disabled'); self.stop_button.configure(state='normal',text='Cancel mount')
         except (OSError,ValueError) as e:
             if self.log: self.log.close(); self.log=None
+            if self.owner.isolated: raise
             messagebox.showerror('Cannot mount',str(e),parent=self.window)
 
     def sync_now(self):
@@ -434,7 +442,9 @@ class Drive:
                     if self.owner.drive_icons and self.process.poll() is None and occupied(self.active_letter):
                         self.owner.drive_icons.mount(self.active_letter)
                         self.icon_active=True
-                    if self.library and self.transport=='Windows':
+                    if self.library and self.owner.isolated:
+                        self.sync_display('Isolated volume · Uploads disabled')
+                    elif self.library and self.transport=='Windows':
                         from vsfs_sync import Publisher
                         roots=next((line.split('\t') for line in lines if line.startswith('ROOTS\t')),[])
                         if len(roots)==3:
@@ -461,16 +471,48 @@ class Drive:
         self.timer=self.window.after(200 if self.process and not self.ready else 750,self.poll)
 
 
-if __name__ == '__main__':
-    import sys
+def main(args):
+    from vsfs_instance import desktop
+    link=args[1] if len(args)==2 and args[0]=='--link' else None
+    with desktop(link) as inbox:
+        if inbox is None:
+            return
+        run_window(inbox,link)
+
+
+def run_window(inbox,link):
     from vsfs_links import open_link
-    from vsfs_tray import forward_link
-    link=sys.argv[2] if len(sys.argv)==3 and sys.argv[1]=='--link' else None
-    if link and forward_link(link):
-        sys.exit(0)
     from vsfs_drive_icon import DriveIcons
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Vainsoft.vsFS')
     window=tk.Tk()
     app=App(window,DriveIcons())
-    if link: window.after_idle(open_link,app,link)
+    app.inbox=inbox
+
+    def dispatch():
+        nonlocal link
+        if app.closing: return
+        try:
+            if app.installing or window.grab_current(): return
+            if link is not None:
+                request,link=link,None
+            else:
+                request=inbox.take()
+            if request == '':
+                app.restore()
+            elif request is not None:
+                open_link(app,request)
+        finally:
+            # Schedule after dialogs return, never reenter link handling.
+            if not app.closing: window.after(100,dispatch)
+
+    window.after_idle(dispatch)
     window.mainloop()
+
+
+if __name__ == '__main__':
+    import sys
+    try:
+        main(sys.argv[1:])
+    except (OSError,ValueError) as exc:
+        ctypes.windll.user32.MessageBoxW(None,str(exc),'Cannot start vsFS',0x10)
+        sys.exit(1)

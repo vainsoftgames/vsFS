@@ -1,4 +1,6 @@
 #include "Storage.hpp"
+#include "Directory.hpp"
+#include "NFS.hpp"
 #include "NFS41.hpp"
 #include <cassert>
 #include <filesystem>
@@ -45,6 +47,61 @@ template <class F> void rejects(F f) {
 }
 static string asText(const Bytes &b) {
     return string(b.begin(), b.end());
+}
+template <class F> void rejectsOversize(F f) {
+    try {
+        f();
+    } catch (const Error &e) {
+        assert(e.code == EFBIG);
+        return;
+    }
+    throw std::runtime_error("Expected a listing limit error");
+}
+static void listingLimits() {
+    Fixture f;
+    put(f.cfg.cold + "/saved", "original");
+    {
+        Library v(f.cfg, f.id);
+        assert(v.info("saved").size == 8);
+        fs::remove(f.cfg.cold + "/saved");
+        put(f.cfg.cold + "/one", "1");
+        put(f.cfg.cold + "/two", "2");
+        Cold cold(f.cfg.cold);
+        for (bool bulk : {false, true}) {
+            auto bytes = maxDirectoryBytes - directory::read(cold, "", bulk).budget.bytes;
+            assert(directory::read(cold, "", bulk, {bytes}).names.size() == 2);
+            rejectsOversize([&] { directory::read(cold, "", bulk, {bytes - 1}); });
+            rejectsOversize([&] { directory::read(cold, "", bulk, {maxDirectoryBytes, 1}); });
+        }
+        auto bytes = maxDirectoryBytes - directory::read(cold, "", v.tracksOffline()).budget.bytes;
+        rejectsOversize([&] { v.list("", bytes - 1); });
+        v.create("draft", false, true, {});
+        rejectsOversize([&] { v.list("", bytes); });
+        assert(v.online());
+    }
+    // Neither failed scan may remove "saved" or publish a partial index.
+    fs::rename(f.cfg.cold, f.base + "/parked");
+    auto missing = f.cfg;
+    auto identity = resolveRoots(missing, true).first;
+    Library offline(missing, identity);
+    assert(!offline.online());
+    assert(offline.list("") == vector<string>({"draft", "saved"}));
+    DirectoryView staged;
+    staged.put("draft", "draft");
+    rejectsOversize([&] { offline.list("", maxDirectoryBytes - staged.budget.bytes); });
+
+    DirectorySnapshots cache(384);
+    auto first = std::make_shared<DirectorySnapshots::Listing>(2, vector<string>{"one"});
+    auto second = std::make_shared<DirectorySnapshots::Listing>(2, vector<string>{"two"});
+    cache.retain(1, first);
+    assert(cache.find(1, 2) == first && !cache.find(1, 3));
+    cache.retain(2, second);
+    assert(!cache.find(1, 2) && cache.find(2, 2) == second);
+    auto large = std::make_shared<DirectorySnapshots::Listing>(2, vector<string>{"small"});
+    large->names[0].reserve(512);
+    rejectsOversize([&] { cache.retain(3, large); });
+    assert(cache.find(2, 2) == second && !cache.find(3, 2));
+    std::cout << "PASS  complete directory listings, preserved offline index and bounded NFS snapshots\n";
 }
 static void reads() {
     Fixture f;
@@ -396,10 +453,16 @@ static void remotePaths() {
                                  "/all            (everyone)\n",
                                  "192.168.1.3");
     assert(clients[0].clientListed == true && clients[1].clientListed == false && !clients[2].clientListed);
+    string report;
+    for (int i = 0; i < 4096; ++i)
+        report += "/a\n";
+    assert(exportedPaths(report).size() == 4096);
+    rejectsOversize([&] { exportedPaths(report + "/b\n"); });
     std::cout << "PASS  IP parsing, UniFi discovery hints, IPv6 and unsafe export rejection\n";
 }
 int main() {
     try {
+        listingLimits();
         reads();
         writes();
         tiesAndFailure();

@@ -3,7 +3,6 @@ package replica
 import (
 	"errors"
 	"golang.org/x/sys/unix"
-	"golang.org/x/text/unicode/norm"
 	"os"
 	"syscall"
 )
@@ -25,5 +24,5 @@ func sourceID(dir string, s os.FileInfo, fixture bool) (string, error) {
 	}
 	return sumJSON([]any{dir, unix.ByteSliceToString(fs.Mntfromname[:]), fileID(s)}), nil
 }
-func changeTime(st os.FileInfo) int64 { return st.Sys().(*syscall.Stat_t).Ctimespec.Nano() }
-func native(s string) string          { return norm.NFD.String(s) }
+func changeTime(st os.FileInfo) int64             { return st.Sys().(*syscall.Stat_t).Ctimespec.Nano() }
+func requirePersistent(_ bool, _ ...string) error { return nil }

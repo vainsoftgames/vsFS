@@ -219,51 +219,68 @@ Attr Library::info(const string &path) {
     std::shared_lock guard(tree);
     return Attr(meta(path));
 }
-vector<string> Library::list(const string &path) {
+vector<string> Library::list(const string &path, size_t byteLimit) {
     std::shared_lock guard(tree);
     auto key = folded(path);
-    std::map<string, string> names;
     auto it = overlay.find(key);
     if (it != overlay.end())
         require(it->second.directory, ENOTDIR, "Not a directory");
+    // Account for pending names before reading COLD. No over-limit result
+    // can reach the transaction that infers removals from a complete scan.
+    DirectoryView staged({std::min(byteLimit, maxDirectoryBytes)});
+    for (auto &[k, p] : overlay)
+        if (parentOf(k) == key)
+            staged.put(baseOf(k), baseOf(p.path));
+    DirectoryView page(staged.budget);
     if (cold.online() && (it == overlay.end() || published(path))) {
         try {
-            auto page = cold.reading([path, bulk = tracksOffline()](const Cold &source) {
-                return directory::read(source, path, bulk);
+            page = cold.reading([path, bulk = tracksOffline(), budget = staged.budget](const Cold &source) {
+                return directory::read(source, path, bulk, budget);
             }, std::chrono::seconds(10));
-            names = std::move(page.names);
             if (cold.online() && tracksOffline()) {
                 // Only process the folder requested by the user. Save bulk
                 // metadata in one local transaction. No recursive crawl,
                 // payload reads or per-file network round trips.
-                vector<string> vanished;
-                db.query("SELECT path FROM offline_nodes WHERE parent=? AND name<>''", [&](auto &q) {
-                    q.bind(1, key);
-                    while (q.next()) {
-                        auto old = q.text(0);
-                        if (folded(parentOf(old)) == key && !names.contains(folded(baseOf(old))))
-                            vanished.push_back(std::move(old));
-                    }
-                });
                 db.transaction([&] {
-                    for (auto &item : vanished)
-                        removeMetadata(item);
+                    // Older indexes may hold more paths than the current
+                    // listing limit. Reconcile them in fixed-size batches.
+                    int64_t cursor = 0;
+                    for (;;) {
+                        vector<string> vanished;
+                        size_t count = 0;
+                        db.query("SELECT rowid,path FROM offline_nodes WHERE parent=? AND name<>'' "
+                                 "AND rowid>? ORDER BY rowid LIMIT 256", [&](auto &q) {
+                            q.bind(1, key).bind(2, cursor);
+                            while (q.next()) {
+                                cursor = q.number(0);
+                                ++count;
+                                auto old = q.text(1);
+                                if (folded(parentOf(old)) == key && !page.names.contains(folded(baseOf(old))))
+                                    vanished.push_back(std::move(old));
+                            }
+                        });
+                        for (auto &item : vanished)
+                            removeMetadata(item);
+                        if (count < 256)
+                            break;
+                    }
                     for (auto &[name, entry] : page.details)
-                        saveMetadata(childOf(path, names.at(name)), entry);
+                        saveMetadata(childOf(path, page.names.at(name)), entry);
                 });
             }
         } catch (const Error &e) {
+            if (e.code == EFBIG)
+                throw;
             lostCold(e.code);
             if (cold.online())
                 throw;
-            names.clear();
         }
     }
     if (!cold.online()) {
         // An offline directory contains previously observed entries only.
         // Names come from the local index. Never enumerate a stale share.
         require(S_ISDIR(meta(path).st_mode), ENOTDIR, "Not a folder");
-        names.clear();
+        page = DirectoryView(staged.budget);
         db.query("SELECT path FROM offline_nodes WHERE parent=? AND name<>''", [&](auto &q) {
             q.bind(1, key);
             while (q.next()) {
@@ -271,17 +288,16 @@ vector<string> Library::list(const string &path) {
                 verifyPath(child);
                 auto name = baseOf(child);
                 if (folded(parentOf(child)) == key && !privateMetadata(child))
-                    names[folded(name)] = name;
+                    page.put(folded(name), name);
             }
         });
     }
-    for (auto &[k, p] : overlay) {
-        if (parentOf(k) == key)
-            names[baseOf(k)] = baseOf(p.path);
-    }
+    page.names.merge(staged.names);
+    for (auto &[k, name] : staged.names)
+        page.names.at(k) = std::move(name);
     vector<string> result;
-    result.reserve(names.size());
-    for (auto &[key, name] : names)
+    result.reserve(page.names.size());
+    for (auto &[key, name] : page.names)
         result.push_back(std::move(name));
     return result;
 }

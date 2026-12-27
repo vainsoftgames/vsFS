@@ -64,8 +64,14 @@ PATH. Run `python tests/windows_icons.py` after the release build.
 ## Optional Bonjour cache sharing on Windows
 
 Sharing is off by default. For Windows x64, review the [native test status](docs/bonjour-windows-results.md)
-and [shared transport handoff](docs/bonjour-handoff.md). After building the
-backend, run `.\scripts\Install-Peer.ps1` with the trusted DLL artifacts present.
+and [shared transport handoff](docs/bonjour-handoff.md). Run
+`.\scripts\Install-Peer.ps1 -Build` to build the library separately and install
+the pinned `peer/dist/windows-amd64-initiator` DLL and notice. This client
+opens outbound TLS connections and serves peer reads on negotiated reverse
+streams without a Windows TCP listener. The installer backs up changed files
+in `.tools/peer-backup-*` and checks the staged and installed engine.
+`target\bonjour\release\vsfs-library.exe --check-peer` verifies the adjacent
+DLL hash, module path and six exports without creating a device identity.
 Only pair trusted devices authorized for the same SMB library.
 
 In each drive's Bonjour section, select **Get my ID**. Exchange the two
@@ -91,6 +97,11 @@ Run `python tests/multi_smoke.py` for disposable mounts with isolated
 registry and notification adapters.
 
 Open `vsFS.exe` or `Start-vsFS.cmd`. Choose a name, HOT, COLD and a free letter.
+The EXE, command file and `python vsfs_gui.py` share one desktop window per
+Windows session. Launch again to restore it from the tray or taskbar. Use
+the same window to add more drives. Incoming `vsfs://` links wait in order
+while the GUI is busy. If all 32 slots stay occupied or shutdown takes more
+than ten seconds, retry the launch after the busy message.
 Select **Save drive** and **Mount drive**. Use **Add drive** for another
 profile. Pick separate storage folders and a different letter per drive.
 The sidebar switches between drives without unmounting them. The tray

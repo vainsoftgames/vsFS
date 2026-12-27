@@ -4,13 +4,31 @@ The [two-machine benchmark](../macos/Bonjour-vs-SMB.md) covers both transfer dir
 
 ## Windows artifacts
 
-The [heartbeat test DLL](../peer/dist/windows-amd64-heartbeat/vsfs-peer.dll) has SHA-256 `30a52279bb1b36a76e84e2f1377a2df609b598c76d1f7a9bae7428fca0b32afe`. The six `VsPeer` exports and generated C header match the previous development build. [Build checksums](../peer/dist/windows-amd64-heartbeat/SHA256SUMS) cover the DLL, header and notices. Cross-compiled on Mac with the normal Windows identity provider. Native Windows testing is pending. Keep this unsigned build in a separate local test directory.
+For this Mac pairing, use the [Windows initiator build](../peer/dist/windows-amd64-initiator/vsfs-peer.dll) with the paired Mac on 0.4.1 or later. Windows looks up only its paired Mac and starts the connections. The Mac can read from Windows over the authenticated reverse streams. The initiator does not register a service or open an inbound TCP listener. At least one peer must advertise. Two initiators cannot find each other.
+
+| Windows x64 development build | SHA-256 of `vsfs-peer.dll` | Build option |
+| --- | --- | --- |
+| [Windows initiates](../peer/dist/windows-amd64-initiator/SHA256SUMS) | `fc007a9663d4495ee42ec2e06fe11aa7b08aca77052b1234aa6fb05511eae428` | `-tags vsfs_initiator` |
+| [Both sides advertise](../peer/dist/windows-amd64-recovery/SHA256SUMS) | `2d2afc9ac45188a49810c6b0081e082b9b37f417d9afe54a7acfd0bec72d304c` | Default |
+
+The [desktop retest](Bonjour-Desktop.md) used the installed build 11 Mac and the signed-in Windows WinFsp backend with the updated initiator DLL. It passed all three restarts, SMB fallback and both transfer directions. Windows checked all six exports and reopened a temporary CurrentUser DPAPI identity. Both unsigned development DLLs have the same generated C header. Only the initiator was installed. The [earlier laboratory runs](Bonjour-Recovery.md) used isolated providers. The previous DLLs remain under [build 10](../peer/dist/0.4.1-build10/).
+
+The desktop [WinFsp adapter](../crates/vsfs-fixture/src/peer.rs) now accepts only the initiator DLL matching its [compiled SHA-256](../crates/vsfs-fixture/initiator.sha256). The two-way build remains available for separate development tests. Both use the same ABI. Reserve `vsfs_fixture` and `vsfs_lanbench` for tests.
+
+Use [Install-Peer.ps1](../scripts/Install-Peer.ps1) with `-Build` from the Windows project to stage and verify the backend, install the matching DLL and keep a backup. Run `target\bonjour\release\vsfs-library.exe --check-peer` to check the installed pair. A successful load verifies six exports. Pairing and file reads also require a signed-in account with working CurrentUser DPAPI and access to the same SMB folder as the Mac. See [Windows results](bonjour-windows-results.md).
+
+### Earlier artifacts
+
+The [heartbeat test DLL](../peer/dist/windows-amd64-heartbeat/vsfs-peer.dll) has SHA-256 `30a52279bb1b36a76e84e2f1377a2df609b598c76d1f7a9bae7428fca0b32afe`. The six `VsPeer` exports and generated C header match the previous development build. [Build checksums](../peer/dist/windows-amd64-heartbeat/SHA256SUMS) cover the DLL, header and notices. Cross-compiled on Mac with the normal Windows identity provider. The [two-machine heartbeat tests](Bonjour-Heartbeat.md) passed with native Windows providers and the signed Mac app. In the Windows runner both isolated calls to the normal DLL’s `VsPeerID` returned zero. CurrentUser DPAPI and full WinFsp user-profile pairing still need interactive desktop validation. Keep this unsigned build in a separate local test directory.
 
 The previous development DLL has SHA-256 `3ed61c8108139d8766d9d1ab7413d87166de0a6162d5ccecfcab7f53130318c9`. It seals the Windows identity with CurrentUser DPAPI before atomically publishing the record. See the [Windows verification log](bonjour-windows-results.md) for earlier binaries and test scope. The loopback-only DLL under `test-windows-amd64` uses process-only test identities. Never install it or ship it in a release. See [Mac setup](../macos/README.md#optional-bonjour-peer-cache).
 
 - [Windows x64 DLL](../peer/dist/windows-amd64/vsfs-peer.dll), [generated C ABI](../peer/dist/windows-amd64/vsfs-peer.h), [checksums](../peer/dist/windows-amd64/SHA256SUMS) and [licenses](../peer/NOTICE.txt) are in the shared workspace. The DLL is a local development build. It has no Authenticode signature. Build outputs are excluded from Git.
 - Verify SHA-256 against the provided build record before copying the DLL. Package it beside the opted-in backend. Use the fully qualified path and a restricted Windows DLL dependency search path. Never load a DLL from a cache, NAS, current working directory or untrusted PATH. Keep the Go library loaded for the process lifetime.
-- The release target is 64-bit Windows 11. Build with Go 1.26 or later, CGO enabled and a 64-bit MinGW-w64 C compiler. The Rust host can still use MSVC. From the repository root, in PowerShell, the following rebuilds the DLL without installing it on a live drive.
+
+## Rebuild an initiator candidate
+
+The release target is 64-bit Windows 11. Build with Go 1.26 or later, CGO enabled and a 64-bit MinGW-w64 C compiler. The Rust host can still use MSVC. This PowerShell example keeps a new candidate separate from the pinned package. A different build requires independent verification and a matching backend build before deployment.
 
 ```powershell
 Push-Location peer
@@ -21,10 +39,10 @@ try {
     if ($LASTEXITCODE) { throw "Dependency verification failed" }
     go test ./...
     if ($LASTEXITCODE) { throw "Transport tests failed" }
-    New-Item -ItemType Directory -Force dist/windows-amd64 | Out-Null
-    go build -mod=readonly -trimpath -ldflags="-s -w" -buildmode=c-shared -o dist/windows-amd64/vsfs-peer.dll .
+    New-Item -ItemType Directory -Force dist/initiator-candidate | Out-Null
+    go build -mod=readonly -trimpath -buildvcs=false -tags vsfs_initiator -ldflags="-s -w" -buildmode=c-shared -o dist/initiator-candidate/vsfs-peer.dll .
     if ($LASTEXITCODE) { throw "DLL build failed" }
-    Get-FileHash -Algorithm SHA256 dist/windows-amd64/vsfs-peer.dll
+    Get-FileHash -Algorithm SHA256 dist/initiator-candidate/vsfs-peer.dll
 } finally { Pop-Location }
 ```
 
@@ -41,9 +59,11 @@ The [C entry points](../peer/api.go) borrow buffers for the duration of a call. 
 
 ## Heartbeat behavior
 
-Keep using `VsPeerStats`. Its first counter counts authenticated sockets with activity in the last 30 seconds. Read the counter live. An old display value does not authorize a transfer. A fresh discovery record alone never qualifies a connection. The library checks idle sockets roughly every 15 seconds. Healthy authenticated exchanges renew their age. The file-read path discards stale sockets locally, including after laptop sleep or a clock rollback, and returns a bypass when no eligible socket remains. Reconnection needs a new authenticated ping. No wire or exported function signature changed.
+Keep using `VsPeerStats`. Its first counter counts authenticated sockets with activity in the last 30 seconds. Read the counter live. An old display value does not authorize a transfer. A fresh discovery record alone never qualifies a connection. One idle socket is checked 450 ms after the previous check finishes. The deadline is 650 ms. A lost socket triggers a concurrent check of the other idle sockets. Busy streams remain with their readers. A successful authenticated reply renews the timestamp. When the last socket disappears, targeted discovery restarts immediately subject to a one-second spacing limit. After two minutes offline the interval increases to two seconds. The file-read path discards stale sockets locally, including after laptop sleep or a clock rollback, and returns a bypass when no eligible socket remains. Reconnection needs a new authenticated ping. No wire or exported function signature changed.
 
-This applies to the paired clean cache. Keep that cache independent of [HA replica recovery](HA.md). The [portable tools](../peer/dist/ha/vsFS-HA-0.4.0.zip) include `vsfs-ha-windows-amd64.exe` with a read-only recovery client. The WinFsp mount does not yet use these backups. Any future integration needs a local durable queue, SMB source verification, and the same access, heartbeat and agreement rules described in the HA guide.
+Each failed file transfer falls back to SMB. After a fresh heartbeat on a different stream, another file can use Windows after 300 ms for the first failure and 600 ms for the second. Three consecutive failures keep the full three-second delay. Failed integrity checks still quarantine the peer for a minute. The [recovery tests](Bonjour-Recovery.md) include two deliberate interruptions in a row during Windows transfers.
+
+This applies to the paired clean cache. Keep that cache independent of [HA replica recovery](HA.md). The [portable tools](../peer/dist/ha/vsFS-HA-0.4.1.zip) include `vsfs-ha-windows-amd64.exe` with a read-only recovery client. The WinFsp mount does not yet use these backups. Any future integration needs a local durable queue, SMB source verification, and the same access, heartbeat and agreement rules described in the HA guide.
 
 ## What to test on Windows
 
@@ -57,7 +77,7 @@ Use disposable synthetic files, fresh profiles and a separate clean directory. L
 
 ## Wire and trust
 
-Bonjour uses `_vsfs-cache._tcp.local.`, TXT `v=1`, an ephemeral TCP port, and an opaque instance name derived from the public ID. Filenames, inventories, share paths and pairing secrets are absent from the announcement. Mac uses the [system DNS-SD API](https://developer.apple.com/bonjour/). Windows uses [zeroconf](https://pkg.go.dev/github.com/libp2p/zeroconf/v2). This prototype supports one paired device and one directly attached private IPv4 network per volume.
+Bonjour uses `_vsfs-cache._tcp.local.`, TXT `v=1`, an ephemeral TCP port, and an opaque instance name derived from the public ID. Filenames, inventories, share paths and pairing secrets are absent from the announcement. Both advertising builds use [zeroconf](https://pkg.go.dev/github.com/libp2p/zeroconf/v2) on the selected LAN. The Mac also uses the [system DNS-SD API](https://developer.apple.com/bonjour/) for resolution, loopback and fallback registration. This prototype supports one paired device and one directly attached private IPv4 network per volume.
 
 When normal resolution misses the paired instance, the client sends a bounded [one-shot mDNS query](https://www.rfc-editor.org/rfc/rfc6762.html#section-5.1) for that instance on the selected private interface. The client requires a matching SRV, TXT and on-link A record before using a response. A numeric SMB host favors the directly attached NAS subnet. Windows otherwise favors an adapter with an IPv4 gateway over a gateway-less virtual switch.
 

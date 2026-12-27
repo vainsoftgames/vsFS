@@ -8,14 +8,9 @@ import (
 )
 
 func (p *node) register(iface net.Interface, label string, port int) error {
-	registrar, err := zeroconf.RegisterProxy(label, service, "local", port, label,
-		[]string{p.addr.IP.String()}, []string{"v=1"}, []net.Interface{iface}, zeroconf.TTL(45))
-	if err != nil {
-		return err
-	}
-	p.wg.Go(func() { <-p.ctx.Done(); registrar.Shutdown() })
-	return nil
+	return p.registerLAN(iface, label, port)
 }
+
 func (p *node) browse(iface net.Interface, out chan<- *net.TCPAddr) {
 	for p.ctx.Err() == nil {
 		// Re-browse periodically so an address or ephemeral port change

@@ -80,6 +80,13 @@ struct Entry {
             if args.isEmpty || args.first?.hasPrefix("-psn") == true || args.first?.hasPrefix("-NS") == true
                 || args.first == StoreInstaller.completed || args.first == StoreInstaller.failed
             {
+                do {
+                    let restoring = args.first == StoreInstaller.completed || args.first == StoreInstaller.failed
+                    guard try DesktopSession.enter(restoring: restoring) else { return }
+                } catch {
+                    FileHandle.standardError.write(Data("vsFS could not start or reach its desktop session. \(error.localizedDescription)\n".utf8))
+                    exit(1)
+                }
                 VSFSApp.main()
                 return
             }

@@ -1,0 +1,105 @@
+{
+  "note": "No authenticated connection or payload before either lab stopped. Windows reported application-specific blocking of inbound TCP and UDP at startup for both providers. The second test also reported a change in mount or backing state. No recovery time was measured in either attempt.",
+  "attempts": [
+    {
+      "version": "0.4.1 preliminary",
+      "timeline": [
+        {
+          "event": "lab_start",
+          "utc": "2026-12-27T12:16:10.520+00:00",
+          "elapsed": 0.002,
+          "manifest": "653ded3dfb4564a17a61962bae18bc982c651e1ff4c23e5ac9664598252dd8f1"
+        },
+        {
+          "event": "connections",
+          "utc": "2026-12-27T12:16:11.860+00:00",
+          "elapsed": 1.341,
+          "count": 0
+        },
+        {
+          "event": "mounted",
+          "utc": "2026-12-27T12:16:11.865+00:00",
+          "elapsed": 1.346,
+          "pid": 73570,
+          "device": 436208311
+        },
+        {
+          "event": "provider_started",
+          "utc": "2026-12-27T12:16:13.041+00:00",
+          "elapsed": 2.522,
+          "worker": 0,
+          "pid": 53172,
+          "port": 60820,
+          "startupMs": 839
+        },
+        {
+          "event": "unmounted",
+          "utc": "2026-12-27T12:17:19.937+00:00",
+          "elapsed": 69.418
+        }
+      ],
+      "error": "RuntimeError: timeout waiting for automatic Bonjour discovery",
+      "completed": 0,
+      "windowsAgeMs": 67018,
+      "windowsServed": 0,
+      "windowsProvider": 53172,
+      "windowsPort": 60820,
+      "hashes": {
+        "windowsNativeSuite": "2a9aa65ee697898de762fc6f9f654634a5b1d6c359d83a5616efafc6017a3293",
+        "windowsLab": "6d2a588e7d8c2f2eda694f5bfebb90a2796a7aff1a3601076800794bf29c7312",
+        "windowsTestSource": "9a80392971c6c704d2a31a414c2e4c45bd2c781d4942c2eaf2c4e1d5d5d0a6d6",
+        "macLibrary": "e6f7eb768e8febc0a0cdb23ab0baf30fc47405eab7e2c0edfa0d6ece495be19f"
+      }
+    },
+    {
+      "version": "0.4.1 preliminary",
+      "timeline": [
+        {
+          "event": "lab_start",
+          "utc": "2026-12-27T12:17:47.553+00:00",
+          "elapsed": 0.003,
+          "manifest": "e846930127cbbcf9d1f0d2c1b2c4f05c1c098a75bc7e06eb5f52191d55c1cd47"
+        },
+        {
+          "event": "connections",
+          "utc": "2026-12-27T12:17:48.097+00:00",
+          "elapsed": 0.545,
+          "count": 0
+        },
+        {
+          "event": "mounted",
+          "utc": "2026-12-27T12:17:48.097+00:00",
+          "elapsed": 0.546,
+          "pid": 74210,
+          "device": 436208312
+        },
+        {
+          "event": "provider_started",
+          "utc": "2026-12-27T12:17:49.049+00:00",
+          "elapsed": 1.497,
+          "worker": 0,
+          "pid": 35948,
+          "port": 58574,
+          "startupMs": 846
+        },
+        {
+          "event": "unmounted",
+          "utc": "2026-12-27T12:18:15.235+00:00",
+          "elapsed": 27.683
+        }
+      ],
+      "error": "RuntimeError: drive or backing state changed",
+      "completed": 0,
+      "windowsAgeMs": 26022,
+      "windowsServed": 0,
+      "windowsProvider": 35948,
+      "windowsPort": 58574,
+      "hashes": {
+        "windowsNativeSuite": "2a9aa65ee697898de762fc6f9f654634a5b1d6c359d83a5616efafc6017a3293",
+        "windowsLab": "a13662636d8845f8b2086db1802b8372d7c00325f407e830acf3c2cf228dd752",
+        "windowsTestSource": "9a80392971c6c704d2a31a414c2e4c45bd2c781d4942c2eaf2c4e1d5d5d0a6d6",
+        "macLibrary": "e6f7eb768e8febc0a0cdb23ab0baf30fc47405eab7e2c0edfa0d6ece495be19f"
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"time"
@@ -144,57 +145,93 @@ func (p *node) target(label string, port int, txt []string, ips []net.IP) *net.T
 	return nil
 }
 
+// Handle DNS updates independently of the idle checks. A new port can
+// supersede a dead target without waiting for its retry timer. Throttle
+// all dials, including changed advertisements. The TLS pin still decides.
 func (p *node) maintain(found <-chan *net.TCPAddr) {
-	tick := time.NewTicker(2 * time.Second)
+	p.wg.Go(p.watchSockets)
+	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
-	var target *net.TCPAddr
-	var verified *net.TCPAddr
-	var expires, nextPing, nextDial, nextOffer time.Time
+	var target, verified *net.TCPAddr
+	var expires, nextDial, nextOffer, earliest time.Time
+	var failed int
 	for {
 		select {
 		case <-p.ctx.Done():
 			return
-		case target = <-found:
-			expires = time.Now().UTC().Add(45 * time.Second)
+		case addr, ok := <-found:
+			if !ok {
+				found = nil
+				continue
+			}
+			if addr == nil {
+				continue
+			}
+			now := time.Now().UTC()
+			if !sameAddress(target, addr) {
+				nextDial = earliest
+				failed = 0
+			} else if failed > 0 && nextDial.After(now.Add(time.Second)) {
+				// A live announcement makes even the previous port worth
+				// another try. Never accelerate repeated stale DNS answers
+				// beyond one attempt per second for the same endpoint.
+				nextDial = now.Add(time.Second)
+			}
+			target = addr
+			expires = now.Add(45 * time.Second)
 		case <-tick.C:
 		}
-		if time.Now().UTC().After(nextPing) {
-			nextPing = time.Now().UTC().Add(15 * time.Second)
-			for i := len(p.ready); i > 0; i-- {
-				select {
-				case c := <-p.ready:
-					alive := ping(c)
-					if alive {
-						p.seen.Store(c, time.Now().UnixMilli())
-					}
-					p.giveBack(c, alive)
-				default:
-				}
-			}
-		}
-		// Give native two-way discovery a chance to establish both pools.
-		// Only use a destination already verified by the outgoing TLS pin.
-		if verified != nil && p.liveSockets() > 0 && time.Now().UTC().After(nextOffer) {
-			nextOffer = time.Now().UTC().Add(3 * time.Second)
+		now := time.Now().UTC()
+		// Give two-way discovery an opportunity to establish both pools.
+		// Offer reverse streams only to an already authenticated peer.
+		// A full provider pool must not push its retry window forward.
+		// On loss, replace missing streams as soon as the last offer allows.
+		if verified != nil && p.serving.Load() < sockets && !now.Before(nextOffer) && p.liveSockets() > 0 {
+			nextOffer = now.Add(time.Second)
 			for n := p.serving.Load(); n < sockets && p.ctx.Err() == nil; n++ {
 				if err := p.offer(verified); err != nil {
-					nextOffer = time.Now().UTC().Add(45 * time.Second)
+					// A busy listener can close before TLS completes. Retry
+					// transport interruptions promptly but retain the long
+					// pause for peers that decline the reverse protocol.
+					delay := 45 * time.Second
+					var netErr net.Error
+					var op *net.OpError
+					if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+						(errors.As(err, &netErr) && netErr.Timeout()) ||
+						(errors.As(err, &op) && (op.Op == "read" || op.Op == "write")) {
+						delay = time.Second
+					}
+					nextOffer = time.Now().UTC().Add(delay)
 					break
 				}
 			}
 		}
-		if target == nil || time.Now().UTC().After(expires) || time.Now().UTC().Before(nextDial) {
+		if target == nil || now.After(expires) || now.Before(nextDial) || p.connected.Load() >= sockets {
 			continue
 		}
-		nextDial = time.Now().UTC().Add(2 * time.Second)
+		earliest = now.Add(300 * time.Millisecond)
+		nextDial = now.Add(time.Second)
 		for i := p.connected.Load(); i < sockets && p.ctx.Err() == nil; i++ {
 			if err := p.connect(target); err != nil {
+				failed = min(failed+1, 4)
+				nextDial = now.Add(time.Second << (failed - 1))
 				break
 			}
-			if verified == nil || verified.Port != target.Port || !verified.IP.Equal(target.IP) {
-				nextOffer = time.Now().UTC().Add(1200 * time.Millisecond)
+			failed = 0
+			if !sameAddress(verified, target) || i == 0 {
+				// Only a two-way peer can receive a competing inbound
+				// connection. An initiator can offer reverse streams on
+				// the next maintenance tick after the verified ping.
+				nextOffer = time.Now().UTC()
+				if p.ln != nil {
+					nextOffer = nextOffer.Add(650 * time.Millisecond)
+				}
 			}
 			verified = target
 		}
 	}
+}
+
+func sameAddress(a, b *net.TCPAddr) bool {
+	return a != nil && b != nil && a.Port == b.Port && a.IP.Equal(b.IP)
 }

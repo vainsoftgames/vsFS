@@ -58,4 +58,22 @@ func sourceID(dir string, s os.FileInfo, fixture bool) (string, error) {
 	return sumJSON([]any{dir, best, source, fileID(s)}), nil
 }
 func changeTime(st os.FileInfo) int64 { return st.Sys().(*syscall.Stat_t).Ctim.Nano() }
-func native(s string) string          { return s }
+
+// Linux overlay mounts can be backed by an ephemeral container layer or RAM.
+// Keep them useful for isolated tests. In production require the local data
+// directory itself to be on a supported volume, including a bind mount.
+func requirePersistent(fixture bool, paths ...string) error {
+	if fixture {
+		return nil
+	}
+	for _, path := range paths {
+		var fs unix.Statfs_t
+		if err := unix.Statfs(path, &fs); err != nil {
+			return err
+		}
+		if uint64(fs.Type) == unix.OVERLAYFS_SUPER_MAGIC {
+			return errors.New("use a persistent local volume for replica data, keys and approvals instead of overlay storage")
+		}
+	}
+	return nil
+}

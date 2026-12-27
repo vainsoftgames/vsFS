@@ -131,27 +131,46 @@ func (p *node) queryService(nic net.Interface) *net.TCPAddr {
 	return nil
 }
 
+// The per-instance question is small and never contains file metadata.
+// Poll only while disconnected. Time the *starts* of successive queries,
+// so the receive timeout does not add another interval on an empty LAN.
+func nextQuestion(outage, elapsed time.Duration) time.Duration {
+	spacing := time.Second
+	if outage >= 2*time.Minute {
+		spacing = 2 * time.Second
+	}
+	return max(time.Duration(0), spacing-elapsed)
+}
+
 func (p *node) refreshService(nic net.Interface, out chan<- *net.TCPAddr) {
-	interval := 400 * time.Millisecond
-	timer := time.NewTimer(interval)
+	timer := time.NewTimer(120 * time.Millisecond)
 	defer timer.Stop()
+	lost := time.Now()
+	var last time.Time
 	for {
 		select {
 		case <-p.ctx.Done():
 			return
+		case <-p.rediscover:
+			lost = time.Now()
 		case <-timer.C:
 		}
-		if p.connected.Load() == 0 {
-			if a := p.queryService(nic); a != nil {
-				select {
-				case out <- a:
-				default:
-				}
-			}
-			interval = min(18*time.Second, max(2*time.Second, interval*2))
-		} else {
-			interval = 2 * time.Second
+		if p.connected.Load() > 0 {
+			timer.Stop() // the last departing socket wakes this worker
+			continue
 		}
-		timer.Reset(interval)
+		if d := nextQuestion(time.Since(lost), time.Since(last)); d > 0 {
+			timer.Reset(d)
+			continue
+		}
+		last = time.Now()
+		if a := p.queryService(nic); a != nil && p.connected.Load() == 0 {
+			select {
+			case out <- a:
+			case <-p.ctx.Done():
+				return
+			}
+		}
+		timer.Reset(nextQuestion(time.Since(lost), time.Since(last)))
 	}
 }

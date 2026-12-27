@@ -337,10 +337,12 @@ struct StorageVolume: Sendable {
         NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true))
     }
     func showWindow() {
+        NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
         if let window = NSApp.windows.first(where: {
             $0.identifier?.rawValue == "drive" || $0.title == "vsFS"
         }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         }
     }
@@ -376,6 +378,21 @@ struct StorageVolume: Sendable {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = self
         model.start()
+        DesktopSession.ready { [weak self] url in
+            guard let self else { return }
+            self.reveal()
+            if let url { self.model.openLink(url) }
+        }
+    }
+
+    private func reveal() {
+        model.reopenWindow?()
+        model.current.showWindow()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reveal()
+        return false
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model.shouldQuit()

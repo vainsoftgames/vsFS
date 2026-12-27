@@ -1,4 +1,4 @@
-//go:build !vsfs_fixture
+//go:build !vsfs_fixture && (!windows || !vsfs_initiator)
 
 package main
 

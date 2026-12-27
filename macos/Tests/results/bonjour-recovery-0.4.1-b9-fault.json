@@ -1,0 +1,745 @@
+{
+  "version": "0.4.1 (9)",
+  "test": "Pinned Bonjour cache with a single mounted Mac client and independent Windows providers",
+  "macClock": "Seconds from Mac monotonic clock. Intervals from control flag requests include scheduling, startup and polling.",
+  "windowsClock": "Separate Windows host timestamps. Wall clocks were not used to calculate recovery latency.",
+  "scope": "Synthetic files on real SMB. Temporary Windows key via an inherited pipe. Reference metadata from SMB. Windows starts paired connections without a listener. Its first client source port is recorded for each worker. Reverse streams supply data to the Mac. The third worker has a test-only response gate. No actual reboot or adapter outage.",
+  "tests": {
+    "macRace": {
+      "pass": [
+        "TestOneSidedDiscovery",
+        "TestReversePinning",
+        "TestLegacyPeerDeclinesReverse",
+        "TestStaleBonjourDoesNotFetch",
+        "TestQuestionSpacing",
+        "TestRecoverPolicy",
+        "TestFreshProbeAfterOneFailure",
+        "TestHealthySiblingAfterFailure",
+        "TestNewPortAfterLoss",
+        "TestBusyConnectionNotProbed",
+        "TestSilentSocketBudget",
+        "TestReverseTimeoutRecovery",
+        "TestSingleInstanceDNS",
+        "TestBothLayouts",
+        "TestBonjourLoopback",
+        "TestNoHydration",
+        "TestProviderGuards",
+        "TestVerify",
+        "TestPinning",
+        "TestTimeout",
+        "TestChoice",
+        "TestRestoredMultiPiece",
+        "TestDeviceRecord",
+        "TestPrivateLANSelection"
+      ],
+      "skip": []
+    },
+    "windows": {
+      "pass": [
+        "TestOneSidedDiscovery",
+        "TestReversePinning",
+        "TestLegacyPeerDeclinesReverse",
+        "TestStaleBonjourDoesNotFetch",
+        "TestQuestionSpacing",
+        "TestRecoverPolicy",
+        "TestFreshProbeAfterOneFailure",
+        "TestHealthySiblingAfterFailure",
+        "TestNewPortAfterLoss",
+        "TestBusyConnectionNotProbed",
+        "TestSilentSocketBudget",
+        "TestReverseTimeoutRecovery",
+        "TestSingleInstanceDNS",
+        "TestBothLayouts",
+        "TestNoHydration",
+        "TestProviderGuards",
+        "TestVerify",
+        "TestPinning",
+        "TestTimeout",
+        "TestChoice",
+        "TestPrivateLANSelection"
+      ],
+      "skip": [
+        "TestBonjourLoopback"
+      ]
+    }
+  },
+  "hashes": {
+    "windowsNativeSuite": "b14f500c1a71607aac7b403a2dd90722d0591dae2d469290e8aca1becb3e4ad5",
+    "windowsLab": "44d15cb4a8b6b3fc04fcae41627960322bad4373a333fc51944fb474e5d90f42",
+    "macExecutable": "74f8329b24c6e9471c4f078024c18a7977ad5b747d4c83b9308c82d41200ce57",
+    "macLibrary": "adfc3a3cbdadd2ea3ccae65fdd008b480249e8864d1cbfdf913be1c3456abb33",
+    "windowsTestSource": "ecd146d7ccb225be3f03b82207367e833c4ca0da8ea52aa0741833b2bd0ddda0",
+    "macDriver": "0659e41a9859e564db5f2a1628b3157081bf005339065b500af1dcd5d7de7c76"
+  },
+  "timeline": [
+    {
+      "event": "lab_start",
+      "utc": "2026-12-27T12:53:38.137+00:00",
+      "elapsed": 0.001,
+      "manifest": "e706df82e819f800c00bf0acdf3c688d92d6292a7943f66ceb67f0a13b98372a",
+      "windowsInitiated": true,
+      "dropFirst": true,
+      "longOutage": false
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:53:38.232+00:00",
+      "elapsed": 0.096,
+      "count": 0
+    },
+    {
+      "event": "mounted",
+      "utc": "2026-12-27T12:53:38.232+00:00",
+      "elapsed": 0.096,
+      "pid": 85083,
+      "device": 436208326
+    },
+    {
+      "event": "provider_started",
+      "utc": "2026-12-27T12:53:39.321+00:00",
+      "elapsed": 1.185,
+      "worker": 0,
+      "pid": 9964,
+      "port": 0,
+      "startupMs": 801
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:53:40.178+00:00",
+      "elapsed": 2.042,
+      "count": 3
+    },
+    {
+      "event": "online",
+      "utc": "2026-12-27T12:53:40.178+00:00",
+      "elapsed": 2.042,
+      "phase": "initial",
+      "secondsFromCommand": 1.946
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:53:40.194+00:00",
+      "elapsed": 2.057,
+      "count": 4
+    },
+    {
+      "event": "pool_ready",
+      "utc": "2026-12-27T12:53:40.194+00:00",
+      "elapsed": 2.058,
+      "phase": "initial",
+      "secondsFromCommand": 1.961
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:53:40.289+00:00",
+      "elapsed": 2.153,
+      "index": 0,
+      "phase": "initial",
+      "ms": 20.98,
+      "sha256": "02e580fa6f6fe1eda828be98f6429c01343c5ae14ca28862e5f952260f2e86b2",
+      "peerRead": 524288,
+      "coldRead": 0,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 0,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:53:40.469+00:00",
+      "elapsed": 2.332,
+      "worker": 0,
+      "ageMs": 2011,
+      "serving": 4,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 599,
+      "muted": false,
+      "withheld": 0
+    },
+    {
+      "event": "peer_verified",
+      "utc": "2026-12-27T12:53:40.469+00:00",
+      "elapsed": 2.333,
+      "phase": "initial",
+      "attempt": 1,
+      "firstFileSeconds": 2.057
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:54:16.507+00:00",
+      "elapsed": 38.371,
+      "worker": 0,
+      "ageMs": 37997,
+      "serving": 4,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 36865,
+      "muted": false,
+      "withheld": 0
+    },
+    {
+      "event": "idle_verified",
+      "utc": "2026-12-27T12:54:16.509+00:00",
+      "elapsed": 38.372,
+      "seconds": 36
+    },
+    {
+      "event": "outage",
+      "utc": "2026-12-27T12:54:16.854+00:00",
+      "elapsed": 38.717,
+      "phase": "abrupt"
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:54:16.873+00:00",
+      "elapsed": 38.737,
+      "count": 0
+    },
+    {
+      "event": "excluded",
+      "utc": "2026-12-27T12:54:16.873+00:00",
+      "elapsed": 38.737,
+      "phase": "abrupt",
+      "secondsFromCommand": 0.365
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:54:16.948+00:00",
+      "elapsed": 38.811,
+      "index": 40,
+      "phase": "abrupt",
+      "ms": 13.66,
+      "sha256": "90a92a03008ded1aa583968281a22f41d643090f6e317d5ee8f8366aad51e318",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:55:17.941+00:00",
+      "elapsed": 99.804,
+      "index": 41,
+      "phase": "abrupt",
+      "ms": 12.58,
+      "sha256": "2554109592014d748fc4273c84d873f8ed246bba2ac8a9ee0ee872a6adc621f7",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "offline_verified",
+      "utc": "2026-12-27T12:55:21.884+00:00",
+      "elapsed": 103.747,
+      "phase": "abrupt",
+      "seconds": 65.03
+    },
+    {
+      "event": "provider_started",
+      "utc": "2026-12-27T12:55:22.808+00:00",
+      "elapsed": 104.671,
+      "worker": 1,
+      "pid": 51916,
+      "port": 0,
+      "startupMs": 799
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:55:23.947+00:00",
+      "elapsed": 105.81,
+      "count": 4
+    },
+    {
+      "event": "online",
+      "utc": "2026-12-27T12:55:23.947+00:00",
+      "elapsed": 105.81,
+      "phase": "after_abrupt",
+      "secondsFromCommand": 2.063
+    },
+    {
+      "event": "pool_ready",
+      "utc": "2026-12-27T12:55:23.963+00:00",
+      "elapsed": 105.826,
+      "phase": "after_abrupt",
+      "secondsFromCommand": 2.079
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:55:24.062+00:00",
+      "elapsed": 105.925,
+      "index": 10,
+      "phase": "after_abrupt",
+      "ms": 18.84,
+      "sha256": "728128873ebb1b94614f45ca4c0e2bbee077ceb3d86407b3473243690cf72ce0",
+      "peerRead": 524288,
+      "coldRead": 0,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 0,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:55:24.244+00:00",
+      "elapsed": 106.107,
+      "worker": 1,
+      "ageMs": 2210,
+      "serving": 4,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 1109,
+      "muted": false,
+      "withheld": 0
+    },
+    {
+      "event": "peer_verified",
+      "utc": "2026-12-27T12:55:24.244+00:00",
+      "elapsed": 106.107,
+      "phase": "after_abrupt",
+      "attempt": 1,
+      "firstFileSeconds": 2.178
+    },
+    {
+      "event": "reverse_verified",
+      "utc": "2026-12-27T12:55:24.489+00:00",
+      "elapsed": 106.352,
+      "sample": 40,
+      "received": 524288,
+      "attempts": 1
+    },
+    {
+      "event": "outage",
+      "utc": "2026-12-27T12:55:24.780+00:00",
+      "elapsed": 106.643,
+      "phase": "orderly"
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:55:25.083+00:00",
+      "elapsed": 106.946,
+      "count": 0
+    },
+    {
+      "event": "excluded",
+      "utc": "2026-12-27T12:55:25.083+00:00",
+      "elapsed": 106.946,
+      "phase": "orderly",
+      "secondsFromCommand": 0.594
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:55:25.151+00:00",
+      "elapsed": 107.014,
+      "index": 42,
+      "phase": "orderly",
+      "ms": 12.91,
+      "sha256": "4bb6018ae182a333f30eca34563073b965c2785c27198996bc468b61c87ffb1f",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:55:57.052+00:00",
+      "elapsed": 138.915,
+      "index": 43,
+      "phase": "orderly",
+      "ms": 10.24,
+      "sha256": "e231cc6474fc24419ec996ebf67edb93f02bfe533ad468b32f60150e2c029339",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "offline_verified",
+      "utc": "2026-12-27T12:56:00.801+00:00",
+      "elapsed": 142.663,
+      "phase": "orderly",
+      "seconds": 36.02
+    },
+    {
+      "event": "provider_started",
+      "utc": "2026-12-27T12:56:01.761+00:00",
+      "elapsed": 143.624,
+      "worker": 2,
+      "pid": 34244,
+      "port": 0,
+      "startupMs": 812
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:02.904+00:00",
+      "elapsed": 144.767,
+      "count": 4
+    },
+    {
+      "event": "online",
+      "utc": "2026-12-27T12:56:02.905+00:00",
+      "elapsed": 144.767,
+      "phase": "after_orderly",
+      "secondsFromCommand": 2.104
+    },
+    {
+      "event": "pool_ready",
+      "utc": "2026-12-27T12:56:02.923+00:00",
+      "elapsed": 144.786,
+      "phase": "after_orderly",
+      "secondsFromCommand": 2.122
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:56:03.032+00:00",
+      "elapsed": 144.894,
+      "index": 20,
+      "phase": "after_orderly",
+      "ms": 20.31,
+      "sha256": "b8c56bbfccd1253126d3491f50992cf1377e22a4b6c3533a346393cb52eb3bb2",
+      "peerRead": 524288,
+      "coldRead": 0,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 0,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:56:03.283+00:00",
+      "elapsed": 145.146,
+      "worker": 2,
+      "ageMs": 2238,
+      "serving": 4,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 687,
+      "muted": false,
+      "withheld": 0
+    },
+    {
+      "event": "peer_verified",
+      "utc": "2026-12-27T12:56:03.284+00:00",
+      "elapsed": 145.146,
+      "phase": "after_orderly",
+      "attempt": 1,
+      "firstFileSeconds": 2.231
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:56:03.491+00:00",
+      "elapsed": 145.354,
+      "worker": 2,
+      "ageMs": 2475,
+      "serving": 4,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 1209,
+      "muted": true,
+      "withheld": 0
+    },
+    {
+      "event": "outage",
+      "utc": "2026-12-27T12:56:03.494+00:00",
+      "elapsed": 145.356,
+      "phase": "silent"
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:04.614+00:00",
+      "elapsed": 146.477,
+      "count": 3
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:05.167+00:00",
+      "elapsed": 147.03,
+      "count": 0
+    },
+    {
+      "event": "excluded",
+      "utc": "2026-12-27T12:56:05.167+00:00",
+      "elapsed": 147.03,
+      "phase": "silent",
+      "secondsFromCommand": 1.884
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:56:05.313+00:00",
+      "elapsed": 147.175,
+      "index": 44,
+      "phase": "silent",
+      "ms": 13.34,
+      "sha256": "e91d9a914051c0653121a4f981917c3050c8b2a9b77762003a1162d9e81a81de",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:56:41.615+00:00",
+      "elapsed": 183.478,
+      "index": 45,
+      "phase": "silent",
+      "ms": 14.64,
+      "sha256": "1d0178bf5910f5a7104baeac490117fc2a31cba33d8978e06df0c9abaa794f6c",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 1,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:56:45.532+00:00",
+      "elapsed": 187.395,
+      "worker": 2,
+      "ageMs": 44543,
+      "serving": 0,
+      "connections": 4,
+      "served": 524288,
+      "received": 0,
+      "replySpanMs": 43151,
+      "muted": true,
+      "withheld": 22
+    },
+    {
+      "event": "offline_verified",
+      "utc": "2026-12-27T12:56:45.533+00:00",
+      "elapsed": 187.395,
+      "phase": "silent",
+      "seconds": 42.039
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:46.698+00:00",
+      "elapsed": 188.561,
+      "count": 1
+    },
+    {
+      "event": "online",
+      "utc": "2026-12-27T12:56:46.698+00:00",
+      "elapsed": 188.561,
+      "phase": "after_silence",
+      "secondsFromCommand": 1.068
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:46.714+00:00",
+      "elapsed": 188.577,
+      "count": 3
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:46.991+00:00",
+      "elapsed": 188.853,
+      "count": 4
+    },
+    {
+      "event": "pool_ready",
+      "utc": "2026-12-27T12:56:46.991+00:00",
+      "elapsed": 188.854,
+      "phase": "after_silence",
+      "secondsFromCommand": 1.361
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:47.086+00:00",
+      "elapsed": 188.948,
+      "count": 3
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:56:47.086+00:00",
+      "elapsed": 188.949,
+      "index": 30,
+      "phase": "after_silence",
+      "ms": 15.85,
+      "sha256": "383bf850e2b57a9309cba9e2a4ab7db6da69521fb3e40a14ccfe81739b4ddbdc",
+      "peerRead": 0,
+      "coldRead": 524288,
+      "peerMisses": 0,
+      "peerFailures": 1,
+      "peerSkipped": 0,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "read",
+      "utc": "2026-12-27T12:56:47.595+00:00",
+      "elapsed": 189.457,
+      "index": 31,
+      "phase": "after_silence",
+      "ms": 17.45,
+      "sha256": "f363d6f365d8bd3fd9cf081d6ce1ea0651f6c7bbb4c833bb1be84d014044912a",
+      "peerRead": 524288,
+      "coldRead": 0,
+      "peerMisses": 0,
+      "peerFailures": 0,
+      "peerSkipped": 0,
+      "cacheBytes": 524288
+    },
+    {
+      "event": "windows",
+      "utc": "2026-12-27T12:56:47.845+00:00",
+      "elapsed": 189.707,
+      "worker": 2,
+      "ageMs": 46767,
+      "serving": 3,
+      "connections": 4,
+      "served": 1048576,
+      "received": 0,
+      "replySpanMs": 45248,
+      "muted": false,
+      "withheld": 22
+    },
+    {
+      "event": "peer_verified",
+      "utc": "2026-12-27T12:56:47.845+00:00",
+      "elapsed": 189.708,
+      "phase": "after_silence",
+      "attempt": 2,
+      "firstFileSeconds": 1.965
+    },
+    {
+      "event": "connections",
+      "utc": "2026-12-27T12:56:48.070+00:00",
+      "elapsed": 189.933,
+      "count": 4
+    },
+    {
+      "event": "fault_recovered",
+      "utc": "2026-12-27T12:56:48.070+00:00",
+      "elapsed": 189.933,
+      "secondsFromCommand": 2.44
+    },
+    {
+      "event": "totals",
+      "utc": "2026-12-27T12:56:48.152+00:00",
+      "elapsed": 190.015,
+      "pid": 85083,
+      "device": 436208326,
+      "samples": 11,
+      "windowsSent": [
+        524288,
+        524288,
+        1048576
+      ],
+      "peerRead": 2097152,
+      "coldRead": 3670016,
+      "peerMisses": 0,
+      "peerFailures": 1,
+      "peerSkipped": 6,
+      "peerServed": 524288,
+      "cacheBytes": 5767168,
+      "peerConnections": 4
+    },
+    {
+      "event": "verified",
+      "utc": "2026-12-27T12:56:48.571+00:00",
+      "elapsed": 190.433,
+      "providers": 3,
+      "sameMacMount": true,
+      "sameWindowsID": true
+    },
+    {
+      "event": "unmounted",
+      "utc": "2026-12-27T12:56:48.753+00:00",
+      "elapsed": 190.616
+    }
+  ],
+  "providers": [
+    {
+      "ageMs": 38197,
+      "clientOnly": true,
+      "connections": 4,
+      "dropped": false,
+      "firstSourcePort": 58543,
+      "macPort": 64934,
+      "muted": false,
+      "pid": 9964,
+      "port": 0,
+      "received": 0,
+      "replySpanMs": 36865,
+      "reverseAttempts": 0,
+      "reverseVerified": false,
+      "served": 524288,
+      "serving": 4,
+      "started": "2026-12-27T12:53:38.9791318Z",
+      "startupMs": 801,
+      "utc": "2026-12-27T12:54:16.375508Z",
+      "withheld": 0,
+      "worker": 0,
+      "exitCode": 23,
+      "exitUTC": "2026-12-27T12:54:16.3824801Z",
+      "lifetimeMs": 38218
+    },
+    {
+      "ageMs": 2651,
+      "clientOnly": true,
+      "connections": 4,
+      "dropped": false,
+      "firstSourcePort": 61167,
+      "macPort": 64934,
+      "muted": false,
+      "pid": 51916,
+      "port": 0,
+      "received": 524288,
+      "replySpanMs": 1561,
+      "reverseAttempts": 1,
+      "reverseVerified": true,
+      "served": 524288,
+      "serving": 4,
+      "started": "2026-12-27T12:55:22.5350909Z",
+      "startupMs": 799,
+      "utc": "2026-12-27T12:55:24.3867661Z",
+      "withheld": 0,
+      "worker": 1,
+      "exitCode": 0,
+      "exitUTC": "2026-12-27T12:55:24.3944103Z",
+      "lifetimeMs": 2671
+    },
+    {
+      "ageMs": 47447,
+      "clientOnly": true,
+      "connections": 4,
+      "dropped": true,
+      "firstSourcePort": 63134,
+      "macPort": 64934,
+      "muted": false,
+      "pid": 34244,
+      "port": 0,
+      "received": 0,
+      "replySpanMs": 46297,
+      "reverseAttempts": 0,
+      "reverseVerified": false,
+      "served": 1048576,
+      "serving": 4,
+      "started": "2026-12-27T12:56:01.5090128Z",
+      "startupMs": 812,
+      "utc": "2026-12-27T12:56:48.1439412Z",
+      "withheld": 22,
+      "worker": 2,
+      "exitCode": 0,
+      "exitUTC": "2026-12-27T12:56:48.1955511Z",
+      "lifetimeMs": 47510
+    }
+  ]
+}

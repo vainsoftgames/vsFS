@@ -76,4 +76,4 @@ func samePath(a, b string) bool { return strings.EqualFold(a, b) }
 func changeTime(st os.FileInfo) int64 {
 	return st.Sys().(*syscall.Win32FileAttributeData).CreationTime.Nanoseconds()
 }
-func native(s string) string { return s }
+func requirePersistent(_ bool, _ ...string) error { return nil }
