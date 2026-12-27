@@ -1,5 +1,43 @@
 # vsFS
 
+## macOS
+
+Open [vsFS for Mac](macos/README.md) for the SwiftUI app, named Finder volumes,
+local NVMe caching, automatic two-way sync, SMB and direct NFS 4.1 connections.
+See the [Wi-Fi measurements](macos/PERFORMANCE.md) for MacBook Neo results.
+The Mac source and tests live in [macos](macos/).
+
+## Portable Windows drive links
+
+Save a uniquely named drive and use **Copy vsFS Link** in its settings.
+For mounted libraries, **Copy file link** and **Copy folder link** include
+the relative item name. A link such as `vsfs://Media/Clips/Take%201.mov`
+works on another Mac or Windows machine with the same saved label, regardless
+of drive letter. Links disclose the label and item names.
+
+Paste a link in **vsFS Links → Reveal in Explorer**. Confirm before mounting
+an offline library. Explorer opens folders and selects files without running
+them. Unsaved changes, duplicate labels, test mounts, private metadata and
+reparse points prevent item resolution. See the [shared format](docs/vsfs-links.md).
+
+External links require the rebuilt Windows launcher beside the GUI.
+**vsFS Links → Register in Default apps** offers vsFS as a per-user candidate
+only after confirmation. Choose the handler separately in Windows Settings.
+Registration never runs on startup. The launcher forwards incoming links
+to the running GUI for the same installation when available.
+
+Run `python tests/windows_links.py` for isolated checks. They use an in-memory
+registry, a disposable hidden Windows message receiver and mocked Explorer
+selection. Live mount resolution and Windows Default apps remain unverified.
+
+## Windows updates
+
+Open **vsFS → Updates** for the installed version, release notes and a manual
+check. Startup checks are optional and off by default. **Get update** tries
+a matching patch first. **Full download** always requests the complete ZIP.
+See [Windows update verification](docs/windows-updates.md) for the release
+format, signing requirements and test coverage.
+
 ## Build from source on Windows 11
 
 Install WinFsp with its SDK, Rust MSVC, Visual Studio C++ build tools,
@@ -10,14 +48,49 @@ in PowerShell to fetch the pinned bindings, build both backends and launch.
 ```powershell
 git clone https://github.com/SnowflakePowered/winfsp-rs.git .tools/winfsp-rs
 git -C .tools/winfsp-rs checkout --detach 8356f197ddc6df7cdca8a6c3002c23a221c559b3
-cargo build --locked --target-dir target/fleet --release --bin vsfs-library
+cargo build --locked --target-dir target/bonjour --release --bins
 cargo build --locked --bin vsfs-drive
-python vsfs_gui.py
+Copy-Item target/bonjour/release/vsFS.exe .\vsFS.exe
+.\vsFS.exe
 ```
+
+The Windows launcher and backends embed the shared Mac artwork from
+`assets/vsFS.ico` using the Windows SDK resource compiler. Set `RC` to
+the full path of `rc.exe` if the SDK is installed in a custom location.
+Keep the launcher alongside the Python scripts and assets. The launcher
+uses `VSFS_PYTHON` if set, then the bundled runtime or `pythonw.exe` on
+PATH. Run `python tests/windows_icons.py` after the release build.
+
+## Optional Bonjour cache sharing on Windows
+
+Sharing is off by default. For Windows x64, review the [native test status](docs/bonjour-windows-results.md)
+and [shared transport handoff](docs/bonjour-handoff.md). After building the
+backend, run `.\scripts\Install-Peer.ps1` with the trusted DLL artifacts present.
+Only pair trusted devices authorized for the same SMB library.
+
+In each drive's Bonjour section, select **Get my ID**. Exchange the two
+public IDs privately, paste the other device's ID into **Peer public ID**,
+enable sharing, save and remount on both devices. Changing a storage path
+clears pairing in the editor. To stop sharing, unmount, clear the pin and save.
+
+Local staged data and clean cache hits take priority. On a clean miss the
+backend checks SMB access and file metadata and asks the transport for
+each eligible range. The transport uses measured speeds to decide when to
+try the paired cache. Missing or rejected ranges come from SMB. The GUI
+shows TLS connection count, transferred bytes, misses, skips and failures.
+Direct NFS and local folders use their existing read paths.
 
 ## Windows drive and notification area
 
-Open `Start-vsFS.cmd`. Choose a name, HOT, COLD and a free letter.
+The desktop app requests the shared `assets/vsFS.ico` artwork in Explorer
+only after its drive reports ready. An existing custom drive icon takes
+precedence. On eject or backend exit the app removes its own unchanged
+override and leaves newer customizations in place. The icon uses the
+current user's Explorer settings and adds no files to the mounted drive.
+Run `python tests/multi_smoke.py` for disposable mounts with isolated
+registry and notification adapters.
+
+Open `vsFS.exe` or `Start-vsFS.cmd`. Choose a name, HOT, COLD and a free letter.
 Select **Save drive** and **Mount drive**. Use **Add drive** for another
 profile. Pick separate storage folders and a different letter per drive.
 The sidebar switches between drives without unmounting them. The tray
@@ -99,7 +172,11 @@ selected library. The test-drive button does not use NFS.
 The experimental client connects directly over TCP (default 2049) using
 AUTH_SYS UID and GID 65534 and anonymous READ stateids. It requires a trusted
 LAN and an export granting that identity read and directory traversal access.
-There is no Kerberos, encryption, privileged source-port support, automatic
+For IPv4, discovery and mounting try a reserved TCP source port (700–1023).
+If none can be bound, or for IPv6, Windows chooses the source port.
+Some servers reject high source ports with NFS4ERR_PERM even when the
+client IP is allowed. The destination port remains 2049 by default.
+There is no Kerberos, encryption, automatic
 session recovery or fallback to SMB. Remount after connection loss.
 Only regular files and directories are supported. Server names are case
 sensitive. Avoid trees with case collisions or names invalid on Windows.
@@ -140,7 +217,7 @@ and SMB coherence are unverified. Large slow reads may hit WinFsp timeouts.
 No persistent clean cache, push or background service is provided yet.
 
 Build the desktop backend with
-`cargo build --offline --locked --target-dir target/fleet --release --bin vsfs-library`
+`cargo build --offline --locked --target-dir target/bonjour --release --bin vsfs-library`
 and the test drive with `cargo build --offline --bin vsfs-drive` using the SDK,
 binding checkout and LIBCLANG_PATH in docs/rust-fixture.md. Run
 `python tests/library_smoke.py` and `python tests/gui_smoke.py` on Windows.

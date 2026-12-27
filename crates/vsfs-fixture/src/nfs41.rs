@@ -24,7 +24,16 @@ impl X {
         check(self.u()?==expected)?;
         match self.u()?{
             0=>Ok(()),2=>Err(io::ErrorKind::NotFound.into()),
-            13|1=>Err(io::ErrorKind::PermissionDenied.into()),
+            code @ (13|1|10016)=>{
+                let op=match expected {
+                    9=>"GETATTR",10=>"GETFH",15=>"LOOKUP",22=>"PUTFH",24=>"PUTROOTFH",
+                    25=>"READ",26=>"READDIR",42=>"EXCHANGE_ID",43=>"CREATE_SESSION",53=>"SEQUENCE",
+                    _=>"unknown"
+                };
+                let reason=match code {1=>"PERM",13=>"ACCESS",_=>"WRONGSEC"};
+                Err(io::Error::new(io::ErrorKind::PermissionDenied,
+                    format!("NFSv4.1 {op} denied (NFS4ERR_{reason}, {code})")))
+            },
             n=>Err(io::Error::other(format!("NFSv4.1 op {expected}: status {n}")))
         }
     }
@@ -58,6 +67,55 @@ pub struct Client{
     stream:TcpStream,xid:u32,sid:Vec<u8>,seq:u32,root:Vec<u8>,chunk:usize,healthy:bool,
     last:std::time::Instant,
 }
+// Linux NFS exports commonly require a reserved TCP source port. Bind
+// locally before connecting, without changing the AUTH_SYS identity.
+fn nfs_stream(addr:std::net::SocketAddr,timeout:Duration)->R<TcpStream>{
+    use std::os::windows::io::FromRawSocket;
+    use windows_sys::Win32::Networking::WinSock::*;
+    let std::net::SocketAddr::V4(v4)=addr else {return TcpStream::connect_timeout(&addr,timeout)};
+    fn last()->io::Error {io::Error::from_raw_os_error(unsafe{WSAGetLastError()})}
+    // Initialise Winsock once for this process, including numeric-only hosts.
+    static START:std::sync::OnceLock<i32>=std::sync::OnceLock::new();
+    let code=*START.get_or_init(||unsafe{WSAStartup(0x202,&mut WSADATA::default())});
+    if code!=0{return Err(io::Error::from_raw_os_error(code))}
+    let mut local=SOCKADDR_IN{sin_family:AF_INET,..Default::default()};
+    let len=std::mem::size_of::<SOCKADDR_IN>() as i32;
+    // Windows can report a previous connection in TIME_WAIT at connect,
+    // even if bind succeeded. Use a fresh socket for the next local port.
+    for port in (700u16..=1023).rev(){
+        let raw=unsafe{WSASocketW(AF_INET as i32,SOCK_STREAM,IPPROTO_TCP,std::ptr::null(),0,
+                                  WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT)};
+        if raw==INVALID_SOCKET{return Err(last())}
+        let stream=unsafe{TcpStream::from_raw_socket(raw as _)};
+        local.sin_port=port.to_be();
+        if unsafe{bind(raw,(&raw const local).cast(),len)}!=0 {
+            let err=last();
+            if matches!(err.kind(),io::ErrorKind::AddrInUse|io::ErrorKind::PermissionDenied) {continue}
+            return Err(err)
+        }
+        let mut peer=SOCKADDR_IN{sin_family:AF_INET,sin_port:v4.port().to_be(),..Default::default()};
+        peer.sin_addr.S_un.S_addr=u32::from_ne_bytes(v4.ip().octets());
+        stream.set_nonblocking(true)?;
+        if unsafe{connect(raw,(&raw const peer).cast(),len)}!=0 {
+            let err=last();
+            if err.kind()==io::ErrorKind::AddrInUse {continue}
+            if err.kind()!=io::ErrorKind::WouldBlock{return Err(err)}
+            let mut poll=WSAPOLLFD{fd:raw,events:POLLWRNORM,revents:0};
+            match unsafe{WSAPoll(&mut poll,1,timeout.as_millis() as i32)}{
+                0=>return Err(io::ErrorKind::TimedOut.into()),
+                -1=>return Err(last()),
+                _=>if let Some(err)=stream.take_error()?{
+                    if err.kind()==io::ErrorKind::AddrInUse {continue}
+                    return Err(err)
+                }
+            }
+        }
+        stream.set_nonblocking(false)?;
+        return Ok(stream)
+    }
+    TcpStream::connect_timeout(&addr,timeout)
+}
+
 impl Client{
     fn rpc(&mut self,count:u32,ops:&[u8])->R<X>{
         if !self.healthy{return Err(io::Error::other("NFS connection lost. Remount the drive."))}
@@ -93,7 +151,7 @@ impl Client{
         let (host,path)=uri.strip_prefix("nfs://").and_then(|s|s.split_once('/')).ok_or_else(bad)?;
         let addr=if host.contains(':') && !host.ends_with(']'){host.to_owned()}else{format!("{host}:2049")};
         let timeout=Duration::from_secs(8);
-        let stream=TcpStream::connect_timeout(&addr.to_socket_addrs()?.next().ok_or_else(bad)?,timeout)?;
+        let stream=nfs_stream(addr.to_socket_addrs()?.next().ok_or_else(bad)?,timeout)?;
         stream.set_read_timeout(Some(timeout))?;stream.set_write_timeout(Some(timeout))?;stream.set_nodelay(true)?;
         let mut c=Self{stream,xid:0,sid:vec![],seq:1,root:vec![],chunk:0,healthy:true,last:std::time::Instant::now()};
         let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();

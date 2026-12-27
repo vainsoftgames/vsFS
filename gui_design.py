@@ -1,4 +1,5 @@
 """Vainsoft-inspired desktop presentation; application behavior lives in vsfs_gui."""
+from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
@@ -30,13 +31,10 @@ def shell(app, window):
     window.option_add('*TCombobox*Listbox.foreground',TEXT)
     window.option_add('*TCombobox*Listbox.selectBackground','#423956')
 
-    from vsfs_tray import icon_pixel
-    logo=tk.PhotoImage(width=16,height=16)
-    for y in range(16):
-        for x in range(16):
-            logo.put('#131520' if icon_pixel(x,y) else ACCENT,(x,y))
-    app.logo=logo.zoom(2)
-    window.iconphoto(True,logo,app.logo,logo.zoom(4))
+    assets=Path(__file__).resolve().parent/'assets'
+    from vsfs_tray import install_window_icons
+    install_window_icons(window)
+    app.logo=tk.PhotoImage(master=window,file=str(assets/'vsFS-32.png'))
     side=tk.Frame(window,bg=SIDE,width=230)
     side.pack(side='left',fill='y')
     side.pack_propagate(False)
@@ -47,6 +45,10 @@ def shell(app, window):
     app.hide_button=button(side,'Hide to tray',app.hide)
     button(side,'Exit vsFS',app.exit).pack(side='bottom',fill='x',padx=16,pady=(8,20))
     app.hide_button.pack(side='bottom',fill='x',padx=16)
+    app.update_button=button(side,'Updates',lambda:app.updates.show())
+    app.update_button.pack(side='bottom',fill='x',padx=16,pady=8)
+    from vsfs_links import link_dialog
+    button(side,'vsFS Links',lambda:link_dialog(app)).pack(side='bottom',fill='x',padx=16)
     text(side,'MY DRIVES',8,ACCENT).pack(anchor='w',padx=22,pady=(25,8))
     app.rows=viewport(side,12)
     tk.Frame(window,width=1,bg=BORDER).pack(side='left',fill='y')
@@ -161,7 +163,27 @@ def panel(d,app,ttl):
     r,expiry=field('Expire idle HOT',d.ttl,list(ttl))
     expiry.configure(state='readonly')
     text(box,'Clean read cache only. Staged files stay in HOT. Unmount clears the cache.',9,wraplength=560).pack(anchor='w')
+    d.pin=tk.StringVar()
+    d.local_id=tk.StringVar()
+    d.sharing=tk.BooleanVar()
+    d.peer_status=tk.StringVar()
+    text(box,'BONJOUR  /  SMB ONLY',8,ACCENT).pack(anchor='w',pady=(18,4))
+    text(box,'Exchange public IDs only with a trusted device using this same SMB library.',9,wraplength=570).pack(anchor='w')
+    r,local=field('My public ID',d.local_id)
+    local.configure(state='readonly')
+    d.id_button=button(r,'Get my ID',d.show_id)
+    d.id_button.pack(side='right',padx=(10,0))
+    r,_=field('Peer public ID',d.pin)
+    button(r,'Clear',d.unpair).pack(side='right',padx=(10,0))
+    tk.Checkbutton(box,text='Share clean cache with this peer on next mount',variable=d.sharing,
+                   bg=PANEL,fg=TEXT,activebackground=PANEL,activeforeground=ACCENT,
+                   selectcolor=BG,font=('Segoe UI',10)).pack(anchor='w')
+    text(box,var=d.peer_status,color=ACCENT,wraplength=570).pack(anchor='w')
     text(body,var=d.notice,color=ACCENT,wraplength=620).pack(fill='x',pady=12)
+    from vsfs_links import copy_link
+    links=row(body,(0,10))
+    for title,kind in [('Copy vsFS Link','root'),('Copy file link','file'),('Copy folder link','folder')]:
+        button(links,title,lambda k=kind:copy_link(d,k)).pack(side='left',padx=(0,6))
     foot=row(body)
     d.mount_button=button(foot,'Mount test drive',d.mount)
     d.mount_button.pack(side='left')

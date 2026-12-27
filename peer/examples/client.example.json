@@ -1,0 +1,9 @@
+{
+  "keyFile": "/home/USER/.local/share/vsfs-ha/identity.key",
+  "index": "/home/USER/.local/share/vsfs-ha/approved.json",
+  "cold": "/mnt/example-smb/Projects/vsFS",
+  "servers": [
+    "192.168.1.20:9481@<first server public ID>",
+    "192.168.1.21:9481@<second server public ID>"
+  ]
+}

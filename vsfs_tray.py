@@ -1,4 +1,5 @@
 """Windows notification area integration on Tk's message thread (64-bit)."""
+from pathlib import Path
 import ctypes as c
 from ctypes import wintypes as w
 
@@ -31,19 +32,64 @@ forward = api('CallWindowProcW', c.c_ssize_t, c.c_void_p, w.HWND, w.UINT, w.WPAR
 popup = api('CreatePopupMenu', w.HMENU)
 append = api('AppendMenuW', w.BOOL, w.HMENU, w.UINT, c.c_size_t, w.LPCWSTR)
 track = api('TrackPopupMenu', w.UINT, w.HMENU, w.UINT, c.c_int, c.c_int, c.c_int, w.HWND, c.c_void_p)
-create_icon = api('CreateIcon', w.HICON, w.HINSTANCE, c.c_int, c.c_int, c.c_byte,
-                  c.c_byte, c.c_char_p, c.c_char_p)
+load_image = api('LoadImageW', w.HICON, w.HINSTANCE, w.LPCWSTR, w.UINT, c.c_int, c.c_int, w.UINT)
 
 
-def icon_pixel(x,y):
-    return (y in (8,9) and 2<=x<=13) or (y in (12,13) and x in (12,13))
+def load_icon(small=True):
+    path = Path(__file__).resolve().parent / 'assets' / 'vsFS.ico'
+    # IMAGE_ICON and LR_LOADFROMFILE. Each caller owns its handle.
+    x, y = (49, 50) if small else (11, 12)
+    return load_image(None, str(path), 1, user.GetSystemMetrics(x), user.GetSystemMetrics(y), 0x10)
+
+
+def install_window_icons(window):
+    # Tk may use a single frame for PNG-compressed ICO files. Set both
+    # wrapper icons explicitly for the caption and taskbar/Alt+Tab.
+    window.iconbitmap(default=str(Path(__file__).resolve().parent / 'assets' / 'vsFS.ico'))
+    window.update_idletasks()
+    parent = api('GetParent', w.HWND, w.HWND)
+    send = api('SendMessageW', c.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+    hwnd = parent(window.winfo_id())
+    handles = [load_icon(True), load_icon(False)]
+    for kind, icon in enumerate(handles):
+        if icon:
+            send(hwnd, 0x80, kind, icon)  # WM_SETICON
+
+    def release(event):
+        if event.widget is window:
+            for kind, icon in enumerate(handles):
+                if icon:
+                    send(hwnd, 0x80, kind, 0)
+                    user.DestroyIcon(w.HICON(icon))
+    window.bind('<Destroy>', release, add='+')
+
+
+LINK_WINDOW = 'vsFS links ' + str(Path(__file__).resolve().parent).casefold()
+
+
+class LinkData(c.Structure):
+    _fields_ = [('tag', c.c_size_t), ('size', w.DWORD), ('data', c.c_void_p)]
+
+
+def forward_link(url):
+    if len(url.encode()) > 13000:
+        return False
+    hwnd = api('FindWindowW', w.HWND, w.LPCWSTR, w.LPCWSTR)('STATIC', LINK_WINDOW)
+    if not hwnd:
+        return False
+    raw = c.create_string_buffer(url.encode())
+    msg = LinkData(1, len(raw.value), c.addressof(raw))
+    result = c.c_size_t()
+    send = api('SendMessageTimeoutW', w.LPARAM, w.HWND, w.UINT, w.WPARAM, c.c_void_p,
+               w.UINT, w.UINT, c.c_void_p)
+    return bool(send(hwnd, 0x4A, 0, c.byref(msg), 2, 2000, c.byref(result)) and result.value)
 
 
 class Tray:
     def __init__(self, app):
         self.app = app
         self.pending = None
-        self.hwnd = create(0, 'STATIC', 'vsFS tray', 0, 0, 0, 0, 0, None, None, None, None)
+        self.hwnd = create(0, 'STATIC', LINK_WINDOW, 0, 0, 0, 0, 0, None, None, None, None)
         if not self.hwnd:
             raise c.WinError()
         self.callback = PROC(self.dispatch)
@@ -51,9 +97,7 @@ class Tray:
         if not self.original:
             user.DestroyWindow(w.HWND(self.hwnd))
             raise c.WinError()
-        # Lavender drive with a dark slot and indicator.
-        pixels = b''.join(bytes((32, 21, 19, 255) if icon_pixel(x,y) else (245, 167, 189, 255)) for y in range(16) for x in range(16))
-        icon = create_icon(None, 16, 16, 1, 32, bytes(32), pixels)
+        icon = load_icon()
         self.data = Data(Data.infoFlags.offset + 4, self.hwnd, 1, 7, CALLBACK, icon, 'vsFS')
         self.available = bool(icon and notify(0, c.byref(self.data)))
         app.window.bind('<Destroy>', self.cleanup, add='+')
@@ -67,6 +111,17 @@ class Tray:
             action()
 
     def dispatch(self, hwnd, msg, wp, lp):
+        if msg == 0x4A and lp:  # WM_COPYDATA, copy before returning to Windows
+            data = LinkData.from_address(lp)
+            if data.tag == 1 and 0 < data.size <= 13000 and data.data and not self.pending:
+                from vsfs_links import open_link
+                try:
+                    url = c.string_at(data.data, data.size).decode('utf-8')
+                except UnicodeError:
+                    return 0
+                self.pending = lambda: open_link(self.app, url)
+                return 1
+            return 0
         if msg == CALLBACK:
             if lp == 0x202:
                 self.pending = self.app.restore

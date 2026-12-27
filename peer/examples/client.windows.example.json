@@ -1,0 +1,9 @@
+{
+  "keyFile": "C:\\Users\\USER\\AppData\\Local\\vsFS-HA\\identity.key",
+  "index": "C:\\Users\\USER\\AppData\\Local\\vsFS-HA\\approved.json",
+  "cold": "\\\\192.168.1.102\\vsEarth\\projects\\vsFS",
+  "servers": [
+    "192.168.1.20:9481@<first server public ID>",
+    "192.168.1.21:9481@<second server public ID>"
+  ]
+}

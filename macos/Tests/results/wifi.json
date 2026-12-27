@@ -1,0 +1,474 @@
+{
+  "order": "chronological",
+  "units": {
+    "ms": "milliseconds",
+    "smbRX": "bytes",
+    "smbTX": "bytes",
+    "hotRead": "bytes",
+    "coldRead": "bytes",
+    "fills": "count",
+    "usefulMiB/s": "MiB per second"
+  },
+  "runs": [
+    {
+      "version": "0.2.0",
+      "sizeMiB": 64,
+      "results": {
+        "SMB baseline": {
+          "ms": 573.18,
+          "smbRX": 67124566,
+          "smbTX": 56505,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 111.66
+        },
+        "Cold stream": {
+          "ms": 638.43,
+          "smbRX": 67128646,
+          "smbTX": 31260,
+          "coldRead": 67108864,
+          "hotRead": 58720256,
+          "fills": 16,
+          "usefulMiB/s": 100.25
+        },
+        "Warm stream": {
+          "ms": 90.34,
+          "smbRX": 2125,
+          "smbTX": 38467,
+          "coldRead": 0,
+          "hotRead": 67108864,
+          "fills": 0,
+          "usefulMiB/s": 708.47
+        },
+        "Scattered 4 KiB": {
+          "ms": 494.29,
+          "smbRX": 50343559,
+          "smbTX": 95854,
+          "coldRead": 50331648,
+          "hotRead": 2621440,
+          "fills": 12
+        },
+        "Warm scattered": {
+          "ms": 42.36,
+          "smbRX": 2589,
+          "smbTX": 25279,
+          "coldRead": 0,
+          "hotRead": 8912896,
+          "fills": 0
+        },
+        "16 file stats": {
+          "ms": 112.95,
+          "smbRX": 21116,
+          "smbTX": 18656,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Repeat 16 file stats": {
+          "ms": 0.8,
+          "smbRX": 580,
+          "smbTX": 968,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Open 16 tiny files": {
+          "ms": 138.64,
+          "smbRX": 77284,
+          "smbTX": 11200,
+          "coldRead": 65536,
+          "hotRead": 0,
+          "fills": 16
+        },
+        "Reopen 16 tiny files": {
+          "ms": 2.83,
+          "smbRX": 580,
+          "smbTX": 968,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Replace 16 MiB in HOT": {
+          "ms": 189.32,
+          "smbRX": 16782760,
+          "smbTX": 8821,
+          "coldRead": 16777216,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 84.51
+        },
+        "Sync edit incl backup": {
+          "ms": 1638.07,
+          "smbRX": 40022,
+          "smbTX": 33672214,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 9.77
+        },
+        "In-place edit of warm file": {
+          "ms": 66.1,
+          "smbRX": 2109,
+          "smbTX": 32298,
+          "coldRead": 67108864,
+          "hotRead": 524288,
+          "fills": 0
+        },
+        "Idle 6s": {
+          "ms": 6003.35,
+          "smbRX": 165713,
+          "smbTX": 617795,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        }
+      }
+    },
+    {
+      "version": "0.2.1",
+      "sizeMiB": 64,
+      "results": {
+        "SMB baseline": {
+          "ms": 494.32,
+          "smbRX": 67125345,
+          "smbTX": 22034,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 129.47
+        },
+        "Cold stream": {
+          "ms": 590.04,
+          "smbRX": 67126819,
+          "smbTX": 33451,
+          "coldRead": 67108864,
+          "hotRead": 55050240,
+          "fills": 23,
+          "usefulMiB/s": 108.47
+        },
+        "Warm stream": {
+          "ms": 101.57,
+          "smbRX": 4237,
+          "smbTX": 6473,
+          "coldRead": 0,
+          "hotRead": 67108864,
+          "fills": 0,
+          "usefulMiB/s": 630.1
+        },
+        "Scattered 4 KiB": {
+          "ms": 188.96,
+          "smbRX": 7344651,
+          "smbTX": 7068,
+          "coldRead": 7340032,
+          "hotRead": 0,
+          "fills": 14
+        },
+        "Warm scattered": {
+          "ms": 10.75,
+          "smbRX": 612,
+          "smbTX": 1048,
+          "coldRead": 0,
+          "hotRead": 7340032,
+          "fills": 0
+        },
+        "16 file stats": {
+          "ms": 106.51,
+          "smbRX": 17444,
+          "smbTX": 16678,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Repeat 16 file stats": {
+          "ms": 0.66,
+          "smbRX": 148,
+          "smbTX": 208,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Open 16 tiny files": {
+          "ms": 140.09,
+          "smbRX": 79588,
+          "smbTX": 16831,
+          "coldRead": 65536,
+          "hotRead": 0,
+          "fills": 16
+        },
+        "Reopen 16 tiny files": {
+          "ms": 2.6,
+          "smbRX": 340,
+          "smbTX": 296,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Replace 16 MiB in HOT": {
+          "ms": 31.03,
+          "smbRX": 1197,
+          "smbTX": 1112,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 515.64
+        },
+        "Sync edit incl backup": {
+          "ms": 1103.67,
+          "smbRX": 16815915,
+          "smbTX": 33627559,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 14.5
+        },
+        "In-place edit of warm file": {
+          "ms": 125.97,
+          "smbRX": 4893,
+          "smbTX": 7021,
+          "coldRead": 0,
+          "hotRead": 67633152,
+          "fills": 0
+        },
+        "Idle 6s": {
+          "ms": 6001.2,
+          "smbRX": 200982,
+          "smbTX": 420990,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        }
+      }
+    },
+    {
+      "version": "0.2.0",
+      "sizeMiB": 64,
+      "results": {
+        "SMB baseline": {
+          "ms": 499.27,
+          "smbRX": 67129053,
+          "smbTX": 30385,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 128.19
+        },
+        "Cold stream": {
+          "ms": 593.66,
+          "smbRX": 67128600,
+          "smbTX": 30345,
+          "coldRead": 67108864,
+          "hotRead": 58720256,
+          "fills": 16,
+          "usefulMiB/s": 107.81
+        },
+        "Warm stream": {
+          "ms": 102.74,
+          "smbRX": 2193,
+          "smbTX": 3716,
+          "coldRead": 0,
+          "hotRead": 67108864,
+          "fills": 0,
+          "usefulMiB/s": 622.93
+        },
+        "Scattered 4 KiB": {
+          "ms": 446.23,
+          "smbRX": 50347840,
+          "smbTX": 29631,
+          "coldRead": 50331648,
+          "hotRead": 2621440,
+          "fills": 12
+        },
+        "Warm scattered": {
+          "ms": 38.72,
+          "smbRX": 1124,
+          "smbTX": 3102,
+          "coldRead": 0,
+          "hotRead": 8912896,
+          "fills": 0
+        },
+        "16 file stats": {
+          "ms": 118.83,
+          "smbRX": 17421,
+          "smbTX": 15320,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Repeat 16 file stats": {
+          "ms": 1.8,
+          "smbRX": 216,
+          "smbTX": 296,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Open 16 tiny files": {
+          "ms": 134.15,
+          "smbRX": 78116,
+          "smbTX": 13566,
+          "coldRead": 65536,
+          "hotRead": 0,
+          "fills": 16
+        },
+        "Reopen 16 tiny files": {
+          "ms": 2.57,
+          "smbRX": 272,
+          "smbTX": 208,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Replace 16 MiB in HOT": {
+          "ms": 164.79,
+          "smbRX": 16784913,
+          "smbTX": 12447,
+          "coldRead": 16777216,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 97.1
+        },
+        "Sync edit incl backup": {
+          "ms": 1346.02,
+          "smbRX": 41932,
+          "smbTX": 33617057,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 11.89
+        },
+        "In-place edit of warm file": {
+          "ms": 70.68,
+          "smbRX": 1157,
+          "smbTX": 1656,
+          "coldRead": 67108864,
+          "hotRead": 524288,
+          "fills": 0
+        },
+        "Idle 6s": {
+          "ms": 6007.28,
+          "smbRX": 163957,
+          "smbTX": 398271,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        }
+      }
+    },
+    {
+      "version": "0.2.1",
+      "sizeMiB": 64,
+      "results": {
+        "SMB baseline": {
+          "ms": 477.13,
+          "smbRX": 67126646,
+          "smbTX": 29187,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 134.13
+        },
+        "Cold stream": {
+          "ms": 579.11,
+          "smbRX": 67129458,
+          "smbTX": 36128,
+          "coldRead": 67108864,
+          "hotRead": 55050240,
+          "fills": 23,
+          "usefulMiB/s": 110.51
+        },
+        "Warm stream": {
+          "ms": 108.68,
+          "smbRX": 1613,
+          "smbTX": 3865,
+          "coldRead": 0,
+          "hotRead": 67108864,
+          "fills": 0,
+          "usefulMiB/s": 588.88
+        },
+        "Scattered 4 KiB": {
+          "ms": 119.73,
+          "smbRX": 7344262,
+          "smbTX": 5762,
+          "coldRead": 7340032,
+          "hotRead": 0,
+          "fills": 14
+        },
+        "Warm scattered": {
+          "ms": 9.61,
+          "smbRX": 717,
+          "smbTX": 1000,
+          "coldRead": 0,
+          "hotRead": 7340032,
+          "fills": 0
+        },
+        "16 file stats": {
+          "ms": 122.67,
+          "smbRX": 17348,
+          "smbTX": 18280,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Repeat 16 file stats": {
+          "ms": 0.57,
+          "smbRX": 148,
+          "smbTX": 208,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Open 16 tiny files": {
+          "ms": 132.46,
+          "smbRX": 77780,
+          "smbTX": 13735,
+          "coldRead": 65536,
+          "hotRead": 0,
+          "fills": 16
+        },
+        "Reopen 16 tiny files": {
+          "ms": 2.83,
+          "smbRX": 148,
+          "smbTX": 208,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        },
+        "Replace 16 MiB in HOT": {
+          "ms": 25.32,
+          "smbRX": 1588,
+          "smbTX": 1888,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 631.81
+        },
+        "Sync edit incl backup": {
+          "ms": 1305.25,
+          "smbRX": 16817216,
+          "smbTX": 33616875,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0,
+          "usefulMiB/s": 12.26
+        },
+        "In-place edit of warm file": {
+          "ms": 97.47,
+          "smbRX": 725,
+          "smbTX": 712,
+          "coldRead": 0,
+          "hotRead": 67633152,
+          "fills": 0
+        },
+        "Idle 6s": {
+          "ms": 6010.07,
+          "smbRX": 177970,
+          "smbTX": 420276,
+          "coldRead": 0,
+          "hotRead": 0,
+          "fills": 0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Use the installed copy, or run alongside a local build.
+set -eu
+base=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+for app in "$HOME/Applications/vsFS.app" "/Applications/vsFS.app" "$base/dist/vsFS.app"; do
+    if [ -x "$app/Contents/MacOS/vsFS" ]; then
+        exec "$app/Contents/MacOS/vsFS" "$@"
+    fi
+done
+printf '%s\n' 'Install vsFS.app or run /bin/bash macos/build.sh first.' >&2
+exit 1

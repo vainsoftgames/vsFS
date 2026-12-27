@@ -30,13 +30,14 @@ def occupied(letter):
     return bool(ctypes.windll.kernel32.GetLogicalDrives() & (1 << (ord(letter[0]) - 65)))
 
 
+import re
 import ipaddress
 import threading
 import queue
 import ntpath
 
 TTL={'Until unmount':0,'1 minute':60,'15 minutes':900,'1 hour':3600,'6 hours':21600,'1 day':86400,'7 days':604800,'30 days':2592000}
-BACKEND=ROOT/'target/fleet/release/vsfs-library.exe'
+BACKEND=ROOT/'target/bonjour/release/vsfs-library.exe'
 
 
 def discover(host):
@@ -49,9 +50,15 @@ def discover(host):
 
 
 class App:
-    def __init__(self,window):
+    def __init__(self,window,drive_icons=None):
         self.window=window
+        self.drive_icons=drive_icons
+        if drive_icons:
+            window.bind('<Destroy>',lambda event: drive_icons.close() if event.widget is window else None,add='+')
         self.closing=False
+        self.installing=False
+        self.profile_error=False
+        self.update_roots=set()
         self.drives=[]
         self.selected=None
         self.tray=None
@@ -63,6 +70,7 @@ class App:
                 for item in [data,*data.get('additional',[])]:
                     self.add(item)
         except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
+            self.profile_error=True
             messagebox.showerror('Cannot load profiles',str(e))
         if not self.drives: self.add()
         self.select(self.drives[0])
@@ -75,6 +83,10 @@ class App:
         if not self.tray or not self.tray.available:
             self.hide_button.configure(text='Minimize')
         window.protocol('WM_DELETE_WINDOW',self.close)
+        from vsfs_update_ui import Updates
+        self.updates=Updates(self)
+        if __name__=='__main__':
+            window.after(1200,self.updates.startup)
 
     def add(self,data=None):
         drive=Drive(self,data)
@@ -134,6 +146,8 @@ class App:
         else:
             PROFILE.unlink(missing_ok=True)
         drive.saved=new
+        drive.saved_editor=drive.editor()
+        if new: self.update_roots.add(new['hotPath'])
 
     def remove(self,d):
         if d.process:
@@ -170,6 +184,7 @@ class App:
         else: self.exit()
 
     def exit(self):
+        if self.installing: return
         self.closing=True
         if not self.running(): self.window.destroy()
         else:
@@ -182,8 +197,11 @@ class Drive:
         self.window=owner.window
         self.publisher=self.process=self.log=self.log_path=None
         self.stopping=self.ready=False
+        self.icon_active=False
+        self.pending_link=None
         self.saved=None
         self.events=queue.Queue()
+        self.identity_events=queue.Queue()
         from gui_design import panel
         panel(self,owner,TTL)
         if data:
@@ -194,6 +212,11 @@ class Drive:
             self.name.set(self.saved['name'])
             self.ttl.set(next((k for k,v in TTL.items() if v==data.get('idleSeconds')), 'Until unmount'))
             self.saved['idleSeconds']=TTL[self.ttl.get()]
+            pin=data.get('peerID','')
+            if isinstance(pin,str) and re.fullmatch('[0-9a-fA-F]{64}',pin):
+                self.pin.set(pin)
+                self.sharing.set(data.get('bonjour') is True)
+                self.saved.update(peerID=pin,bonjour=self.sharing.get())
         elif owner.drives:
             self.name.set('New drive')
             self.hot.set('')
@@ -203,10 +226,64 @@ class Drive:
         self.name.trace_add('write',lambda *_: self.owner.refresh())
         self.letter.trace_add('write',lambda *_: self.owner.refresh())
 
+        for path in (self.hot,self.cold):
+            path.trace_add('write',self.reset_pair)
+        self.saved_editor=self.editor()
+        if data: owner.update_roots.add(data['hotPath'])
+
+    def editor(self):
+        return tuple(v.get() for v in (self.name,self.hot,self.cold,self.letter,self.ttl,self.pin,self.sharing))
+
+    def reset_pair(self,*_):
+        self.local_id.set('')
+        self.unpair()
+
+    def unpair(self):
+        if self.pin.get() or self.sharing.get():
+            self.notice.set('Pairing cleared in editor. Save to keep changes. Unmount to stop any live sharing.')
+        self.sharing.set(False)
+        self.pin.set('')
+
+    def show_id(self):
+        roots=self.hot.get().strip(),self.cold.get().strip()
+        if not all(roots) or roots[1].startswith('nfs://'):
+            self.notice.set('Choose local HOT and Windows SMB COLD paths first.')
+            return
+        self.id_button.configure(state='disabled')
+        self.notice.set('Getting public ID…')
+        def work():
+            try:
+                result=subprocess.run([BACKEND,'--peer-id',*roots],timeout=15,capture_output=True,
+                    encoding='utf8',errors='replace',creationflags=subprocess.CREATE_NO_WINDOW)
+                value=result.stdout.strip()
+                if result.returncode or not re.fullmatch('[0-9a-f]{64}',value):
+                    raise ValueError(result.stderr.strip()[-200:] or 'Pairing ID unavailable')
+                self.identity_events.put((roots,value,''))
+            except Exception as exc:
+                self.identity_events.put((roots,'',str(exc)))
+        threading.Thread(target=work,daemon=True).start()
+
+    def peer_updates(self):
+        with self.log_path.open('rb') as log:
+            log.seek(self.peer_offset)
+            for raw in log:
+                if not raw.endswith(b'\n'): break
+                self.peer_offset+=len(raw)
+                line=raw.decode('utf8','replace').strip()
+                if line.startswith('PEER '): self.peer_status.set(line[5:])
+                if re.fullmatch(r'PEERSTAT(?: \d+){6}',line):
+                    _,ready,got,sent,miss,skip,fail=line.split()
+                    self.peer_status.set(f'{ready} TLS connections · {int(got)/1048576:.1f} MiB received · {int(sent)/1048576:.1f} MiB served · {miss} misses · {skip} skips · {fail} failures')
+
     def settings(self):
         data=definition(self.hot.get(),self.cold.get(),self.letter.get(),self.name.get())
         data['idleSeconds']=TTL[self.ttl.get()]
         data['id']='vsfs-'+self.letter.get()[0].lower()
+        pin=self.pin.get().strip().lower()
+        if pin or self.sharing.get():
+            if data['coldPath'].startswith('nfs://') or not re.fullmatch('[0-9a-f]{64}',pin) or pin==self.local_id.get():
+                raise ValueError('Enter the other device’s 64-character public ID for SMB sharing.')
+            data.update(peerID=pin,bonjour=self.sharing.get())
         return data
 
     def save(self):
@@ -234,7 +311,7 @@ class Drive:
         if path: variable.set(path.replace('/', '\\'))
 
     def mount(self, library=False):
-        if self.process or self.owner.closing: return
+        if self.process or self.owner.closing or self.owner.installing: return
         try:
             letter=self.letter.get()
             if any(d.process and d.active_letter==letter for d in self.owner.drives) or occupied(letter): raise ValueError(f'{letter} is already in use. Choose another letter.')
@@ -246,6 +323,7 @@ class Drive:
                 drive=self.settings()
                 self.owner.check(self,drive,True)
                 self.active=drive
+                self.owner.update_roots.add(drive['hotPath'])
                 self.transport='NFSv4.1' if drive['coldPath'].startswith('nfs://') else 'Windows'
                 command=[str(BACKEND),drive['coldPath'],drive['hotPath'],letter,drive['name']]
                 self.active_name=drive['name']
@@ -253,7 +331,13 @@ class Drive:
                 command=[str(ROOT/'target/debug/vsfs-drive.exe'),str(run),letter]
             self.log_path=run.with_suffix('.log')
             self.log=self.log_path.open('w')
-            self.process=subprocess.Popen(command,env=dict(os.environ,VSFS_PROGRESS="1",VSFS_SYNC="1",VSFS_IDLE_SECONDS=str(TTL[self.ttl.get()])),
+            env=dict(os.environ,VSFS_PROGRESS="1",VSFS_SYNC="1",VSFS_IDLE_SECONDS=str(TTL[self.ttl.get()]))
+            env.pop('VSFS_PEER_PIN',None)
+            self.peer_offset=0
+            if library and drive.get('bonjour'):
+                env['VSFS_PEER_PIN']=drive['peerID']
+                self.peer_status.set('Starting Bonjour…')
+            self.process=subprocess.Popen(command,env=env,
                 stdin=subprocess.PIPE,stdout=self.log,stderr=self.log,creationflags=subprocess.CREATE_NO_WINDOW)
             self.started=time.monotonic()
             self.ready=False
@@ -294,6 +378,14 @@ class Drive:
             except (OSError,ValueError): pass
 
     def poll(self):
+        if not self.identity_events.empty():
+            roots,value,error=self.identity_events.get()
+            self.id_button.configure(state='normal')
+            if roots==(self.hot.get().strip(),self.cold.get().strip()):
+                self.local_id.set(value)
+                self.notice.set(error or 'Copy this public ID to the other device and enter its ID here.')
+        if self.process and self.library and self.active.get('bonjour'):
+            self.peer_updates()
         if not self.events.empty():
             host,paths,error=self.events.get()
             self.search.configure(state='normal')
@@ -305,12 +397,17 @@ class Drive:
         if self.process:
             code=self.process.poll()
             if code is not None:
+                self.pending_link=None
+                if self.icon_active:
+                    self.owner.drive_icons.eject(self.active_letter)
+                    self.icon_active=False
                 if self.publisher:
                     self.publisher.stop()
                     if self.publisher.is_alive():
                         self.timer=self.window.after(200,self.poll)
                         return
                     self.publisher=None
+                self.peer_status.set('')
                 self.sync_display('')
                 self.sync_button.configure(state='disabled')
                 self.log.close(); self.log=None
@@ -322,6 +419,7 @@ class Drive:
                 if self.ready: step='Drive'
                 if self.stopping and not self.ready: stopped='Mount canceled'
                 self.status.set(stopped if code==0 else f'{step} failed: {reason}')
+                self.stopping=False
                 self.ready=False
                 if self.owner.hidden and not self.owner.closing: self.owner.restore()
                 self.library_button.configure(state='normal')
@@ -333,6 +431,9 @@ class Drive:
                     lines=log.read().split('\n')
                 if any(line.startswith('READY ') for line in lines):
                     self.ready=True
+                    if self.owner.drive_icons and self.process.poll() is None and occupied(self.active_letter):
+                        self.owner.drive_icons.mount(self.active_letter)
+                        self.icon_active=True
                     if self.library and self.transport=='Windows':
                         from vsfs_sync import Publisher
                         roots=next((line.split('\t') for line in lines if line.startswith('ROOTS\t')),[])
@@ -347,6 +448,10 @@ class Drive:
                         self.sync_display('NFS writes stay in HOT \u00b7 Uploads unavailable')
                     self.stop_button.configure(text='Unmount')
                     self.status.set(f'Library mounted on {self.active_letter} ({self.active_name}) · {self.transport} · HOT staging' if self.library else f'Test drive mounted on {self.active_letter} — fixture.bin only')
+                    if self.pending_link:
+                        from vsfs_links import open_link
+                        url,self.pending_link=self.pending_link,None
+                        self.window.after_idle(open_link,self.owner,url)
                 else:
                     step=next((line[5:] for line in reversed(lines) if line.startswith('STEP ')), 'Starting')
                     self.status.set(f'{step} on {self.active_letter} ({int(time.monotonic()-self.started)}s)')
@@ -357,7 +462,15 @@ class Drive:
 
 
 if __name__ == '__main__':
+    import sys
+    from vsfs_links import open_link
+    from vsfs_tray import forward_link
+    link=sys.argv[2] if len(sys.argv)==3 and sys.argv[1]=='--link' else None
+    if link and forward_link(link):
+        sys.exit(0)
+    from vsfs_drive_icon import DriveIcons
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Vainsoft.vsFS')
     window=tk.Tk()
-    App(window)
+    app=App(window,DriveIcons())
+    if link: window.after_idle(open_link,app,link)
     window.mainloop()

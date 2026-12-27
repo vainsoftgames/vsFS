@@ -99,7 +99,7 @@ def run(base, profile):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--profile', choices=['debug','release','write/release','fleet/release'], default='debug')
+    parser.add_argument('--profile', choices=['debug','release','write/release','fleet/release','bonjour/release'], default='debug')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT/'.tools') as base:
         run(Path(base), args.profile)

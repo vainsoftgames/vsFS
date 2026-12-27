@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "hotPath": "~/Library/Application Support/vsFS/HOT",
+  "coldPath": "/Volumes/vsEarth/projects/vsFS",
+  "mountPath": "~/vsFS",
+  "cacheMiB": 2048,
+  "reserveMiB": 4096,
+  "expirationSeconds": 2592000,
+  "syncDelaySeconds": 15,
+  "nfsReservedPort": false,
+  "mountOnStartup": false,
+  "allowLocalCold": false,
+  "hidden": false
+}

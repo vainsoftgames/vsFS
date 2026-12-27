@@ -1,5 +1,6 @@
 //! Desktop library with a private HOT write overlay.
 mod stage;
+mod peer;
 mod baseline;
 mod nfs41;
 use std::{ffi::c_void,fs::{self,File,OpenOptions},io,os::windows::{ffi::OsStrExt,fs::{MetadataExt,OpenOptionsExt},io::AsRawHandle},path::{Path,PathBuf},sync::{Arc,Mutex}};
@@ -53,7 +54,7 @@ fn info(m:&fs::Metadata)->FileInfo{
 }
 struct Node{remote:Option<nfs41::Meta>,rel:PathBuf,path:PathBuf,info:FileInfo,_guards:Vec<File>,key:String}
 struct Open{writer:Mutex<Option<stage::Writer>>,node:Node,dir:DirBuffer,lease:Mutex<Option<Arc<Generation>>>}
-struct Library{label:String,nfs:Option<Arc<Mutex<nfs41::Client>>>,root:PathBuf,cache:Arc<Cache>,sd:Vec<u8>,stage:stage::Stage,
+struct Library{peer:Arc<std::sync::OnceLock<peer::Peer>>,label:String,nfs:Option<Arc<Mutex<nfs41::Client>>>,root:PathBuf,cache:Arc<Cache>,sd:Vec<u8>,stage:stage::Stage,
  paths:Mutex<std::collections::HashMap<PathBuf,usize>>}
 impl Library{
  fn lookup(&self,name:&U16CStr)->winfsp::Result<Node>{
@@ -223,10 +224,17 @@ impl FileSystemContext for Library{
  }else{
  let m=fs::metadata(&n.path)?;
  if m.len()!=n.info.file_size || m.last_write_time()!=n.info.last_write_time{return Err(status(0xc0000098))}
- *lease=Some(self.cache.acquire(&n.key,&n.path,|p|{
- let m=fs::metadata(p)?;
- if m.len()!=n.info.file_size || fs::metadata(&n.path)?.last_write_time()!=n.info.last_write_time{return Err(io::Error::other("version changed"))}
- Ok(())})?);
+ let verify=|p:&Path|->io::Result<()>{
+    if p.metadata()?.len()!=n.info.file_size || !peer::matches(&n.path.metadata()?,&n.info){
+        return Err(io::Error::other("version changed"))
+    }
+    Ok(())
+ };
+ *lease=Some(if let Some(peer)=self.peer.get().filter(|_|n.path.starts_with(&self.root)){
+    self.cache.acquire_stream(&n.key,n.info.file_size,|out|peer.copy(n,out),verify)?
+ }else{
+    self.cache.acquire(&n.key,&n.path,verify)?
+ });
  }
  }
  let count=b.len().min((n.info.file_size-offset) as usize);
@@ -239,9 +247,14 @@ impl FileSystemContext for Library{
 fn main()->Result<(),Box<dyn std::error::Error>>{
  let _init=winfsp::winfsp_init_or_die();
  let args:Vec<_>=std::env::args().collect();
+ if args.len()==4 && args[1]=="--peer-id" {
+    peer::validate_paths(&args[2],&args[3])?;
+    println!("{}",peer::identity(&args[2],&args[3])?);
+    return Ok(())
+ }
  if args.len()==3 && args[1]=="--discover" {
-    let mut client=nfs41::Client::connect(&format!("nfs://{}/",args[2]))?;
-    for (name,m) in client.list(Path::new(""))? {
+    let mut client=nfs41::Client::connect(&format!("nfs://{}/",args[2])).map_err(|e|format!("Opening NFS root: {e}"))?;
+    for (name,m) in client.list(Path::new("")).map_err(|e|format!("Listing NFS root: {e}"))? {
         if m.kind==2 && !name.contains(['?','#','%']) && client.readable(Path::new(&name)).is_ok(){
             println!("{name}");
         }
@@ -319,7 +332,8 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
  }
  let mut params=VolumeParams::new();
  params.filesystem_name("vsFS").sector_size(512).sectors_per_allocation_unit(8).case_preserved_names(true).unicode_on_disk(true).persistent_acls(true).read_only_volume(false).pass_query_directory_pattern(false);
- let mut host:FileSystemHost<Library>=FileSystemHost::new(params,Library{label,nfs,root,cache:cache.clone(),sd:descriptor()?,stage,paths:Mutex::default()})?;
+ let sharing=Arc::new(std::sync::OnceLock::new());
+ let mut host:FileSystemHost<Library>=FileSystemHost::new(params,Library{peer:sharing.clone(),label,nfs,root,cache:cache.clone(),sd:descriptor()?,stage,paths:Mutex::default()})?;
  progress("Attaching WinFsp drive");
  host.mount(std::ffi::OsStr::new(&letter))?;host.start()?;
  let result=(||->io::Result<()>{
@@ -333,20 +347,39 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         Err(_)=>std::thread::sleep(std::time::Duration::from_millis(100)),
     }
  }
+ if let Ok(pin)=std::env::var("VSFS_PEER_PIN"){
+    match peer::validate_paths(&args[2],&args[1]).and_then(|_|peer::Peer::start(&args[2],&args[1],&session,&pin)){
+        Ok(peer)=>{let _=sharing.set(peer);},
+        Err(e)=>eprintln!("PEER Unavailable ({e}). Using COLD.")
+    }
+ }
  println!("READY {letter}");
- if ttl==0 {shutdown.recv().map_err(io::Error::other)??;} else {
+ if ttl==0 && sharing.get().is_none() {shutdown.recv().map_err(io::Error::other)??;} else {
     use std::sync::mpsc::RecvTimeoutError;
+    let mut previous=None;
+    let interval=if sharing.get().is_some(){2}else{ttl.min(30)};
+    let mut sweep=std::time::Instant::now();
     loop {
-        match shutdown.recv_timeout(std::time::Duration::from_secs(ttl.min(30))) {
+        if let Some(peer)=sharing.get(){
+            let stats=peer.stats();
+            if previous!=Some(stats){
+                println!("PEERSTAT {} {} {} {} {} {}",stats[0],stats[1],stats[2],stats[3],stats[4],stats[5]);
+                previous=Some(stats);
+            }
+        }
+        match shutdown.recv_timeout(std::time::Duration::from_secs(interval)) {
             Ok(result)=>{result?;break},
-            Err(RecvTimeoutError::Timeout)=>cache.expire(std::time::Duration::from_secs(ttl))?,
+            Err(RecvTimeoutError::Timeout)=>if ttl!=0 && sweep.elapsed().as_secs()>=ttl.min(30){
+                cache.expire(std::time::Duration::from_secs(ttl))?;
+                sweep=std::time::Instant::now();
+            },
             Err(RecvTimeoutError::Disconnected)=>break,
         }
     }
  }
  Ok(())
  })();
- host.stop();host.unmount();drop(host);
+ host.stop();host.unmount();drop(host);drop(sharing);
  eprintln!("fills={}",cache.fills());
  Arc::try_unwrap(cache).map_err(|_|"dispatcher still owns cache")?.finish_session()?;result?;Ok(())
 }

@@ -3,3 +3,12 @@ target/
 __pycache__/
 /config/
 /docs/storage.md
+
+# Local Mac builds and provisioning material
+.DS_Store
+/Certs/
+/macos/dist/
+*.provisionprofile
+*.p12
+/vsFS.exe
+/peer/dist/

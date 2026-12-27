@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import vsfs_gui as gui
+from drive_icons import DriveIcons, Registry, icon_path, check_preservation, ICO
 
 
 def wait(predicate):
@@ -18,12 +19,16 @@ def wait(predicate):
         time.sleep(.05)
 
 
+check_preservation()
 with tempfile.TemporaryDirectory(dir=gui.ROOT/'.tools') as folder:
     root=Path(folder)
     gui.PROFILE=root/'profiles.json'
     window=tk.Tk()
     window.withdraw()
-    manager=gui.App(window)
+    registry=Registry()
+    events=[]
+    icons=DriveIcons(registry,events.append)
+    manager=gui.App(window,icons)
     letters=[chr(i)+':' for i in range(85,67,-1) if not gui.occupied(chr(i)+':')]
     with patch.object(gui.messagebox,'showerror',side_effect=AssertionError):
         try:
@@ -42,6 +47,8 @@ with tempfile.TemporaryDirectory(dir=gui.ROOT/'.tools') as folder:
                 d.save()
                 d.mount(True)
             wait(lambda: all(d.ready for d in manager.drives))
+            for letter in letters[:2]:
+                assert registry.keys['user',icon_path(letter)]['']==(f'"{ICO}",0',1)
             for i,d in enumerate(manager.drives):
                 path=Path(d.letter.get()+'/')
                 assert (path/'source').read_text()==str(i)
@@ -52,6 +59,8 @@ with tempfile.TemporaryDirectory(dir=gui.ROOT/'.tools') as folder:
                 assert (root/f'cold{i}'/'new').read_text()==str(i)
             first.stop()
             wait(lambda: not first.process)
+            assert ('user',icon_path(letters[0])) not in registry.keys
+            assert ('user',icon_path(letters[1])) in registry.keys
             assert second.ready and (Path(letters[1]+'/')/'source').read_text()=='1'
             first.mount(True)
             wait(lambda: first.ready)
@@ -59,6 +68,9 @@ with tempfile.TemporaryDirectory(dir=gui.ROOT/'.tools') as folder:
             manager.exit()
             wait(lambda: not manager.running())
         assert all(not gui.occupied(l) for l in letters[:2])
+        assert not registry.keys and not icons.active
+        assert events.count(letters[0])==4 and events.count(letters[1])==2
+        print('PASS Explorer icon lifecycle with disposable WinFsp drives and isolated registry')
         window=tk.Tk()
         window.withdraw()
         manager=gui.App(window)

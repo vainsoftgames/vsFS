@@ -1,0 +1,35 @@
+# Example only. Requires the dedicated unprivileged account, key, config,
+# local store and an already managed read-only SMB source for initial sync.
+# Keep the service independent of the remote mount so offline restart works.
+[Unit]
+Description=vsFS read-only replica service
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=vsfs-ha
+Group=vsfs-ha
+ExecStart=/usr/local/libexec/vsfs-ha serve /etc/vsfs-ha/server.json
+StateDirectory=vsfs-ha
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/vsfs-ha
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

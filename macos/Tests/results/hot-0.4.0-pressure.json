@@ -1,0 +1,221 @@
+{
+  "volumes": 2,
+  "binaries": [
+    {
+      "version": "0.4.0",
+      "build": "7",
+      "sha256": "dc74403233a7846dc6d0ce71f797c428e1af11b0f5f2c34555e46798aba14b9a"
+    }
+  ],
+  "builds": [
+    [
+      {
+        "round": 1,
+        "writeKiB": 1024,
+        "fileMiB": 128,
+        "saves": [
+          {
+            "ms": 2195.085,
+            "openMs": 128.396,
+            "writeMs": 1838.421,
+            "worstWriteMs": 142.228,
+            "fsyncMs": 175.17,
+            "closeMs": 53.098
+          },
+          {
+            "ms": 2303.362,
+            "openMs": 162.274,
+            "writeMs": 1884.883,
+            "worstWriteMs": 145.731,
+            "fsyncMs": 247.691,
+            "closeMs": 8.514
+          }
+        ]
+      },
+      {
+        "round": 1,
+        "writeKiB": 4,
+        "fileMiB": 8,
+        "saves": [
+          {
+            "ms": 1129.202,
+            "openMs": 83.636,
+            "writeMs": 1039.739,
+            "worstWriteMs": 54.726,
+            "fsyncMs": 3.864,
+            "closeMs": 1.964
+          },
+          {
+            "ms": 1135.231,
+            "openMs": 83.284,
+            "writeMs": 1041.151,
+            "worstWriteMs": 41.303,
+            "fsyncMs": 3.062,
+            "closeMs": 7.733
+          }
+        ]
+      },
+      {
+        "round": 1,
+        "writeKiB": 64,
+        "fileMiB": 32,
+        "saves": [
+          {
+            "ms": 750.226,
+            "openMs": 101.277,
+            "writeMs": 623.66,
+            "worstWriteMs": 52.905,
+            "fsyncMs": 17.23,
+            "closeMs": 8.059
+          },
+          {
+            "ms": 755.94,
+            "openMs": 102.686,
+            "writeMs": 634.574,
+            "worstWriteMs": 63.605,
+            "fsyncMs": 9.236,
+            "closeMs": 9.443
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "writeKiB": 1024,
+        "fileMiB": 128,
+        "saves": [
+          {
+            "ms": 2585.405,
+            "openMs": 476.354,
+            "writeMs": 1966.567,
+            "worstWriteMs": 252.711,
+            "fsyncMs": 137.476,
+            "closeMs": 5.008
+          },
+          {
+            "ms": 2624.416,
+            "openMs": 413.775,
+            "writeMs": 2080.27,
+            "worstWriteMs": 148.61,
+            "fsyncMs": 111.791,
+            "closeMs": 18.581
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "writeKiB": 4,
+        "fileMiB": 8,
+        "saves": [
+          {
+            "ms": 562.497,
+            "openMs": 44.304,
+            "writeMs": 440.107,
+            "worstWriteMs": 12.475,
+            "fsyncMs": 33.454,
+            "closeMs": 44.632
+          },
+          {
+            "ms": 470.109,
+            "openMs": 50.338,
+            "writeMs": 414.929,
+            "worstWriteMs": 10.681,
+            "fsyncMs": 4.043,
+            "closeMs": 0.799
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "writeKiB": 64,
+        "fileMiB": 32,
+        "saves": [
+          {
+            "ms": 1066.597,
+            "openMs": 198.345,
+            "writeMs": 854.556,
+            "worstWriteMs": 45.55,
+            "fsyncMs": 12.811,
+            "closeMs": 0.885
+          },
+          {
+            "ms": 1070.666,
+            "openMs": 198.426,
+            "writeMs": 868.432,
+            "worstWriteMs": 57.86,
+            "fsyncMs": 2.889,
+            "closeMs": 0.918
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "writeKiB": 1024,
+        "fileMiB": 128,
+        "saves": [
+          {
+            "ms": 2627.477,
+            "openMs": 520.682,
+            "writeMs": 1897.393,
+            "worstWriteMs": 335.071,
+            "fsyncMs": 161.252,
+            "closeMs": 48.151
+          },
+          {
+            "ms": 2679.081,
+            "openMs": 542.887,
+            "writeMs": 1976.082,
+            "worstWriteMs": 164.493,
+            "fsyncMs": 156.749,
+            "closeMs": 3.363
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "writeKiB": 4,
+        "fileMiB": 8,
+        "saves": [
+          {
+            "ms": 513.802,
+            "openMs": 26.769,
+            "writeMs": 483.793,
+            "worstWriteMs": 14.831,
+            "fsyncMs": 2.471,
+            "closeMs": 0.769
+          },
+          {
+            "ms": 509.442,
+            "openMs": 28.256,
+            "writeMs": 476.71,
+            "worstWriteMs": 13.919,
+            "fsyncMs": 4.025,
+            "closeMs": 0.451
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "writeKiB": 64,
+        "fileMiB": 32,
+        "saves": [
+          {
+            "ms": 650.721,
+            "openMs": 113.929,
+            "writeMs": 514.56,
+            "worstWriteMs": 39.401,
+            "fsyncMs": 17.711,
+            "closeMs": 4.521
+          },
+          {
+            "ms": 677.85,
+            "openMs": 116.31,
+            "writeMs": 543.812,
+            "worstWriteMs": 91.439,
+            "fsyncMs": 15.615,
+            "closeMs": 2.112
+          }
+        ]
+      }
+    ]
+  ]
+}

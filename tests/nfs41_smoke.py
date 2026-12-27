@@ -29,10 +29,11 @@ def attrs(fh):
     return words(2,0x10001a,0x200000)+blob(words(1 if fh==b'file' else 2)+hyper(9)+
         hyper(len(content) if fh==b'file' else 0)+hyper(17)+hyper(1700000000)+words(0))
 
-def serve(listener):
+def serve(listener,deny=False):
     sequence=1
     try:
-        conn,_=listener.accept()
+        conn,peer=listener.accept()
+        assert 700<=peer[1]<1024, 'Expected a reserved NFS client port'
         with conn,conn.makefile('rb') as stream:
             while header:=stream.read(4):
                 length=struct.unpack('>I',header)[0]^0x80000000
@@ -64,7 +65,9 @@ def serve(listener):
                         body=sid+words(sequence,0,0,0,0)
                         sequence+=1
                     elif op==24: fh=b'root'
-                    elif op==22: fh=opaque(f)
+                    elif op==22:
+                        fh=opaque(f)
+                        if deny: status=1
                     elif op==15:
                         fh=handles[fh].get(opaque(f))
                         if fh is None: status=2
@@ -107,14 +110,19 @@ with tempfile.TemporaryDirectory(dir=root/'.tools') as hot,socket.socket() as li
     server=threading.Thread(target=serve,args=(listener,),daemon=True)
     server.start()
     uri=f'nfs://127.0.0.1:{listener.getsockname()[1]}/export'
-    exe=root/'target/fleet/release/vsfs-library.exe'
+    exe=root/'target/bonjour/release/vsfs-library.exe'
     discovered=subprocess.check_output([exe,'--discover',uri.split('/')[2]],timeout=10)
     assert discovered.splitlines()==[b'export'],discovered
     server.join(5)
     assert not errors and not server.is_alive()
+    denied=threading.Thread(target=serve,args=(listener,True),daemon=True)
+    denied.start()
+    failure=subprocess.run([exe,'--discover',uri.split('/')[2]],capture_output=True,timeout=10)
+    denied.join(5)
+    assert not errors and failure.returncode and b'PUTFH denied (NFS4ERR_PERM, 1)' in failure.stderr, failure
     server=threading.Thread(target=serve,args=(listener,),daemon=True)
     server.start()
-    proc=subprocess.Popen([root/'target/fleet/release/vsfs-library.exe',uri,hot,letter],
+    proc=subprocess.Popen([root/'target/bonjour/release/vsfs-library.exe',uri,hot,letter],
                           stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     try:
         line=proc.stdout.readline()

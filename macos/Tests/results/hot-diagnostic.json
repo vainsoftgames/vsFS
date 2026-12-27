@@ -1,0 +1,473 @@
+{
+  "conditions": {
+    "workloadMiB": {
+      "read": 256,
+      "new": 128
+    },
+    "writeRPCBytes": 524288,
+    "workers": 6,
+    "systemNmbclusters": 65536,
+    "asyncWrites": 128,
+    "notes": "Staging on APFS. Single-drive SMB discovery runs. Trace uses RPC header to header arrival and last reply timestamps, all in microseconds. The separate queue control has system-wide netstat -m samples during stalls only."
+  },
+  "original": [
+    {
+      "ms": 185.923,
+      "openMs": 4.89,
+      "writeMs": 153.687,
+      "fsyncMs": 22.311,
+      "closeMs": 5.035,
+      "slowestWriteMs": 12.929,
+      "slowestWriteMiB": 13,
+      "coldRead": 0,
+      "uploaded": 0,
+      "rpc": {
+        "Invalid": 0,
+        "Requests": 297,
+        "Retries": 0,
+        "TimedOut": 0,
+        "X Replies": 0,
+        "writes": 257,
+        "commits": 5
+      }
+    },
+    {
+      "ms": 6193.642,
+      "openMs": 13.568,
+      "writeMs": 6156.399,
+      "fsyncMs": 21.527,
+      "closeMs": 2.148,
+      "slowestWriteMs": 6026.888,
+      "slowestWriteMiB": 63,
+      "coldRead": 0,
+      "uploaded": 0,
+      "rpc": {
+        "Invalid": 0,
+        "Requests": 310,
+        "Retries": 0,
+        "TimedOut": 0,
+        "X Replies": 0,
+        "writes": 257,
+        "commits": 5
+      }
+    },
+    {
+      "ms": 130.059,
+      "openMs": 9.389,
+      "writeMs": 101.908,
+      "fsyncMs": 15.714,
+      "closeMs": 3.048,
+      "slowestWriteMs": 5.0,
+      "slowestWriteMiB": 19,
+      "coldRead": 0,
+      "uploaded": 0,
+      "rpc": {
+        "Invalid": 0,
+        "Requests": 297,
+        "Retries": 0,
+        "TimedOut": 0,
+        "X Replies": 0,
+        "writes": 257,
+        "commits": 5
+      }
+    }
+  ],
+  "traced": [
+    {
+      "stage": {
+        "ms": 6197.956,
+        "openMs": 10.671,
+        "writeMs": 6160.999,
+        "fsyncMs": 23.704,
+        "closeMs": 2.581,
+        "slowestWriteMs": 6033.696,
+        "slowestWriteMiB": 62,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 310,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 7
+        }
+      },
+      "gap": {
+        "previousOffsetBytes": 63963136,
+        "nextOffsetBytes": 64487424,
+        "headerGapUs": 6025431,
+        "lastPriorWriteReplyUsAfterHeader": 21025,
+        "quietAfterLastReplyUs": 6004406,
+        "otherProcedureCounts": {
+          "1": 8,
+          "3": 2,
+          "18": 1
+        },
+        "maxOtherRPCUs": 4758
+      }
+    },
+    {
+      "stage": {
+        "ms": 6172.351,
+        "openMs": 7.674,
+        "writeMs": 6145.355,
+        "fsyncMs": 16.072,
+        "closeMs": 3.249,
+        "slowestWriteMs": 6032.505,
+        "slowestWriteMiB": 46,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 309,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "gap": {
+        "previousOffsetBytes": 47185920,
+        "nextOffsetBytes": 47710208,
+        "headerGapUs": 6026317,
+        "lastPriorWriteReplyUsAfterHeader": 21153,
+        "quietAfterLastReplyUs": 6005164,
+        "otherProcedureCounts": {
+          "1": 7,
+          "3": 2,
+          "18": 1
+        },
+        "maxOtherRPCUs": 3797
+      }
+    }
+  ],
+  "queueControl": [
+    {
+      "round": 1,
+      "queueDepth": 32,
+      "save": "newStage",
+      "stage": {
+        "ms": 153.304,
+        "openMs": 7.816,
+        "writeMs": 121.522,
+        "fsyncMs": 21.086,
+        "closeMs": 2.88,
+        "slowestWriteMs": 40.037,
+        "slowestWriteMiB": 54,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 297,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "mbuf16KiB": []
+    },
+    {
+      "round": 1,
+      "queueDepth": 32,
+      "save": "new2Stage",
+      "stage": {
+        "ms": 98.976,
+        "openMs": 3.33,
+        "writeMs": 76.506,
+        "fsyncMs": 17.534,
+        "closeMs": 1.606,
+        "slowestWriteMs": 3.234,
+        "slowestWriteMiB": 50,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 299,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "mbuf16KiB": []
+    },
+    {
+      "round": 1,
+      "queueDepth": 128,
+      "save": "newStage",
+      "stage": {
+        "ms": 11155.344,
+        "openMs": 5.074,
+        "writeMs": 11138.542,
+        "fsyncMs": 6.639,
+        "closeMs": 5.089,
+        "slowestWriteMs": 6016.476,
+        "slowestWriteMiB": 33,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 312,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 4
+        }
+      },
+      "mbuf16KiB": [
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 14,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        },
+        {
+          "inUse": 22,
+          "allocated": 2731
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "queueDepth": 128,
+      "save": "new2Stage",
+      "stage": {
+        "ms": 5128.835,
+        "openMs": 2.284,
+        "writeMs": 5105.129,
+        "fsyncMs": 20.44,
+        "closeMs": 0.982,
+        "slowestWriteMs": 5039.834,
+        "slowestWriteMiB": 61,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 307,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 7
+        }
+      },
+      "mbuf16KiB": [
+        {
+          "inUse": 8,
+          "allocated": 2731
+        },
+        {
+          "inUse": 8,
+          "allocated": 2731
+        },
+        {
+          "inUse": 8,
+          "allocated": 2731
+        },
+        {
+          "inUse": 8,
+          "allocated": 2731
+        },
+        {
+          "inUse": 8,
+          "allocated": 2731
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "queueDepth": 32,
+      "save": "newStage",
+      "stage": {
+        "ms": 111.86,
+        "openMs": 4.683,
+        "writeMs": 96.858,
+        "fsyncMs": 7.131,
+        "closeMs": 3.188,
+        "slowestWriteMs": 31.96,
+        "slowestWriteMiB": 98,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 302,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "mbuf16KiB": []
+    },
+    {
+      "round": 2,
+      "queueDepth": 32,
+      "save": "new2Stage",
+      "stage": {
+        "ms": 287.431,
+        "openMs": 4.427,
+        "writeMs": 265.816,
+        "fsyncMs": 16.442,
+        "closeMs": 0.746,
+        "slowestWriteMs": 65.565,
+        "slowestWriteMiB": 88,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 298,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "mbuf16KiB": []
+    },
+    {
+      "round": 2,
+      "queueDepth": 128,
+      "save": "newStage",
+      "stage": {
+        "ms": 6149.681,
+        "openMs": 5.651,
+        "writeMs": 6140.27,
+        "fsyncMs": 3.301,
+        "closeMs": 0.459,
+        "slowestWriteMs": 6026.031,
+        "slowestWriteMiB": 111,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 310,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 6
+        }
+      },
+      "mbuf16KiB": [
+        {
+          "inUse": 28,
+          "allocated": 2731
+        },
+        {
+          "inUse": 28,
+          "allocated": 2731
+        },
+        {
+          "inUse": 28,
+          "allocated": 2731
+        },
+        {
+          "inUse": 28,
+          "allocated": 2731
+        },
+        {
+          "inUse": 28,
+          "allocated": 2731
+        },
+        {
+          "inUse": 28,
+          "allocated": 2731
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "queueDepth": 128,
+      "save": "new2Stage",
+      "stage": {
+        "ms": 5134.161,
+        "openMs": 2.413,
+        "writeMs": 5114.935,
+        "fsyncMs": 15.728,
+        "closeMs": 1.085,
+        "slowestWriteMs": 5048.582,
+        "slowestWriteMiB": 65,
+        "coldRead": 0,
+        "uploaded": 0,
+        "rpc": {
+          "Invalid": 0,
+          "Requests": 306,
+          "Retries": 0,
+          "TimedOut": 0,
+          "X Replies": 0,
+          "writes": 257,
+          "commits": 5
+        }
+      },
+      "mbuf16KiB": [
+        {
+          "inUse": 3,
+          "allocated": 2731
+        },
+        {
+          "inUse": 3,
+          "allocated": 2731
+        },
+        {
+          "inUse": 3,
+          "allocated": 2731
+        },
+        {
+          "inUse": 3,
+          "allocated": 2731
+        },
+        {
+          "inUse": 3,
+          "allocated": 2731
+        }
+      ]
+    }
+  ]
+}

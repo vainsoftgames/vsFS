@@ -74,7 +74,7 @@ if __name__ == '__main__':
     parser.add_argument('--runs',type=int,default=5)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT/'.tools') as tmp:
-        builds = args.builds or ['fleet']
-        if set(builds)-{'sync','write','fleet'} or len(builds)!=len(set(builds)) or min(args.size,args.runs)<1:
+        builds = args.builds or ['bonjour']
+        if set(builds)-{'sync','write','fleet','bonjour'} or len(builds)!=len(set(builds)) or min(args.size,args.runs)<1:
             parser.error('Use unique builds (sync, write, fleet) and positive sizes and runs')
         run(Path(tmp),builds,args.size,args.runs)

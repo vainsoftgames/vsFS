@@ -73,18 +73,22 @@ def signature(m):
     return [m.st_ino, m.st_size, m.st_mtime_ns]
 
 
-def walk(folder, relative=Path()):
+def walk(folder, relative=Path(), *, include_empty=False):
     with guarded(folder, directory=True):
+        empty = True
         for child in folder.iterdir():
+            empty = False
             name = child.name
             if name.lower().startswith('.vsfs-') or name.endswith((' ', '.')) or ':' in name:
                 raise Conflict(f'Invalid staged name {name}')
             rel = relative / name
             m = child.lstat()
             if stat.S_ISDIR(m.st_mode):
-                yield from walk(child, rel)
+                yield from walk(child, rel, include_empty=include_empty)
             else:
                 yield rel, signature(checked(child))
+        if include_empty and empty and relative.parts:
+            yield relative, None
 
 
 class Publisher(threading.Thread):

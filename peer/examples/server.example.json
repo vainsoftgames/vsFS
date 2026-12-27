@@ -1,0 +1,17 @@
+{
+  "listen": "192.168.1.20:9481",
+  "keyFile": "/var/lib/vsfs-ha/identity.key",
+  "clients": [
+    "<Mac public ID>",
+    "<Windows recovery client public ID>"
+  ],
+  "cold": "/mnt/example-smb/Projects/vsFS",
+  "store": "/var/lib/vsfs-ha/objects",
+  "include": [
+    "Selected folder",
+    "Another folder/Selected file.txt"
+  ],
+  "limitMiB": 65536,
+  "reserveMiB": 8192,
+  "pollSeconds": 60
+}

@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools') as run, tempfile.TemporaryDi
     src.write_bytes(data)
     (cold/'a.txt').write_text('hello')
     def launch():
-        return subprocess.Popen([root/'target/fleet/release/vsfs-library.exe',cold,hot,letter],
+        return subprocess.Popen([root/'target/bonjour/release/vsfs-library.exe',cold,hot,letter],
              stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     proc=launch()
     try:
