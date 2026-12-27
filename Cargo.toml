@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/vsfs-cache", "crates/vsfs-fixture"]
+resolver = "2"

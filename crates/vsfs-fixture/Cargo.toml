@@ -1,0 +1,16 @@
+[package]
+name = "vsfs-fixture"
+version = "0.1.0"
+edition = "2024"
+[[bin]]
+name = "vsfs-drive"
+path = "src/main.rs"
+[[bin]]
+name = "vsfs-library"
+path = "src/library.rs"
+[dependencies]
+vsfs-cache = { path = "../vsfs-cache" }
+winfsp = { path = "../../.tools/winfsp-rs/winfsp", features = ["system"] }
+widestring = "1.2.1"
+[build-dependencies]
+winfsp = { path = "../../.tools/winfsp-rs/winfsp", features = ["system", "delayload"] }

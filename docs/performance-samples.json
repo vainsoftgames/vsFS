@@ -1,0 +1,266 @@
+[
+  {
+    "profile": "release",
+    "startup_ms": 76.23,
+    "direct_list1000_ms": [
+      0.394,
+      0.635
+    ],
+    "direct_stat_ms": [
+      0.015,
+      0.021
+    ],
+    "direct_first4k_ms": 4.89,
+    "direct_reopen4k_ms": [
+      0.113,
+      0.205
+    ],
+    "direct_read64MiB_ms": [
+      12.532,
+      13.322
+    ],
+    "mounted_list1000_ms": [
+      1.89,
+      2.367
+    ],
+    "mounted_stat_ms": [
+      0.847,
+      1.112
+    ],
+    "mounted_first4k_ms": 111.014,
+    "mounted_reopen4k_ms": [
+      0.666,
+      0.852
+    ],
+    "mounted_read64MiB_ms": [
+      33.664,
+      36.656
+    ],
+    "small_baseline_ms": [
+      0.748,
+      0.962
+    ],
+    "small_during_fill_ms": 358.645,
+    "both_complete_ms": 364.2
+  },
+  {
+    "profile": "debug",
+    "startup_ms": 33.69,
+    "direct_list1000_ms": [
+      0.381,
+      0.395
+    ],
+    "direct_stat_ms": [
+      0.015,
+      0.017
+    ],
+    "direct_first4k_ms": 5.547,
+    "direct_reopen4k_ms": [
+      0.115,
+      0.211
+    ],
+    "direct_read64MiB_ms": [
+      12.267,
+      12.685
+    ],
+    "mounted_list1000_ms": [
+      3.982,
+      4.513
+    ],
+    "mounted_stat_ms": [
+      0.922,
+      1.207
+    ],
+    "mounted_first4k_ms": 110.589,
+    "mounted_reopen4k_ms": [
+      0.718,
+      0.968
+    ],
+    "mounted_read64MiB_ms": [
+      35.456,
+      38.931
+    ],
+    "small_baseline_ms": [
+      0.738,
+      1.163
+    ],
+    "small_during_fill_ms": 484.432,
+    "both_complete_ms": 490.77
+  },
+  {
+    "profile": "release",
+    "startup_ms": 35.68,
+    "direct_list1000_ms": [
+      0.398,
+      0.432
+    ],
+    "direct_stat_ms": [
+      0.017,
+      0.033
+    ],
+    "direct_first4k_ms": 6.44,
+    "direct_reopen4k_ms": [
+      0.131,
+      0.223
+    ],
+    "direct_read64MiB_ms": [
+      17.319,
+      32.068
+    ],
+    "mounted_list1000_ms": [
+      11.295,
+      34.759
+    ],
+    "mounted_stat_ms": [
+      1.027,
+      3.547
+    ],
+    "mounted_first4k_ms": 122.968,
+    "mounted_reopen4k_ms": [
+      0.732,
+      1.06
+    ],
+    "mounted_read64MiB_ms": [
+      34.807,
+      57.295
+    ],
+    "small_baseline_ms": [
+      0.856,
+      1.024
+    ],
+    "small_during_fill_ms": 388.596,
+    "both_complete_ms": 395.72
+  },
+  {
+    "profile": "debug",
+    "startup_ms": 94.15,
+    "direct_list1000_ms": [
+      0.675,
+      1.521
+    ],
+    "direct_stat_ms": [
+      0.023,
+      0.031
+    ],
+    "direct_first4k_ms": 10.742,
+    "direct_reopen4k_ms": [
+      0.183,
+      0.422
+    ],
+    "direct_read64MiB_ms": [
+      47.288,
+      67.095
+    ],
+    "mounted_list1000_ms": [
+      10.034,
+      14.013
+    ],
+    "mounted_stat_ms": [
+      2.822,
+      4.61
+    ],
+    "mounted_first4k_ms": 245.597,
+    "mounted_reopen4k_ms": [
+      2.374,
+      4.492
+    ],
+    "mounted_read64MiB_ms": [
+      131.693,
+      188.331
+    ],
+    "small_baseline_ms": [
+      2.428,
+      6.34
+    ],
+    "small_during_fill_ms": 865.722,
+    "both_complete_ms": 878.74
+  },
+  {
+    "profile": "release",
+    "startup_ms": 37.6,
+    "direct_list1000_ms": [
+      0.395,
+      0.584
+    ],
+    "direct_stat_ms": [
+      0.016,
+      0.021
+    ],
+    "direct_first4k_ms": 6.332,
+    "direct_reopen4k_ms": [
+      0.111,
+      0.123
+    ],
+    "direct_read64MiB_ms": [
+      11.28,
+      11.425
+    ],
+    "mounted_list1000_ms": [
+      2.105,
+      2.604
+    ],
+    "mounted_stat_ms": [
+      0.887,
+      1.158
+    ],
+    "mounted_first4k_ms": 114.749,
+    "mounted_reopen4k_ms": [
+      0.761,
+      0.931
+    ],
+    "mounted_read64MiB_ms": [
+      38.446,
+      41.581
+    ],
+    "small_baseline_ms": [
+      0.787,
+      1.058
+    ],
+    "small_during_fill_ms": 405.407,
+    "both_complete_ms": 411.58
+  },
+  {
+    "profile": "debug",
+    "startup_ms": 37.75,
+    "direct_list1000_ms": [
+      0.395,
+      0.491
+    ],
+    "direct_stat_ms": [
+      0.015,
+      0.018
+    ],
+    "direct_first4k_ms": 6.239,
+    "direct_reopen4k_ms": [
+      0.11,
+      0.122
+    ],
+    "direct_read64MiB_ms": [
+      10.819,
+      11.419
+    ],
+    "mounted_list1000_ms": [
+      3.925,
+      4.47
+    ],
+    "mounted_stat_ms": [
+      0.945,
+      1.274
+    ],
+    "mounted_first4k_ms": 116.94,
+    "mounted_reopen4k_ms": [
+      0.795,
+      5.335
+    ],
+    "mounted_read64MiB_ms": [
+      40.949,
+      47.286
+    ],
+    "small_baseline_ms": [
+      0.816,
+      5.291
+    ],
+    "small_during_fill_ms": 400.464,
+    "both_complete_ms": 407.57
+  }
+]
